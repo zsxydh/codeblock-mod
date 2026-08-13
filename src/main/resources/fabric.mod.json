@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "codeblockmod",
+  "version": "${version}",
+  "name": "CodeBlock Mod",
+  "description": "在 MC 里写代码：代码方块接入红石，cin/cout 读写信号，运行时编译 Java / 解释 DSL，定时热重载。红石强度 0-15 即十六进制 0-F。",
+  "authors": ["zhangky"],
+  "contact": {
+    "homepage": "https://codeblock-mod.github.io"
+  },
+  "icon": "assets/codeblockmod/icon.png",
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      {
+        "value": "codeblockmod.CodeBlockMod"
+      }
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "fabric-api": ">=0.140.0",
+    "minecraft": ">=26.2 <26.3"
+  }
+}

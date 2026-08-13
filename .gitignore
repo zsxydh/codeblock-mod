@@ -1,0 +1,21 @@
+# 构建产物与缓存
+build/
+.gradle/
+.gradle_bak/
+.gradle_hackbak/
+.gradle_prevrun/
+
+# gradle 发行包（体积巨大，不入库）
+*.zip
+gradle-*/
+
+# 日志
+*.log
+build.log
+build_*.log
+debugcp.log
+
+# 许可/本地脚本（按需保留）
+LICENSE
+copy-to-mc.sh
+build.sh
