@@ -1,6 +1,12 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "all": "codeblockmod:block/code_block"
+    "particle": "codeblockmod:block/code_block",
+    "down": "codeblockmod:block/code_block_down",
+    "up": "codeblockmod:block/code_block_up",
+    "north": "codeblockmod:block/code_block_north",
+    "south": "codeblockmod:block/code_block_south",
+    "west": "codeblockmod:block/code_block_west",
+    "east": "codeblockmod:block/code_block_east"
   }
 }

@@ -4,34 +4,101 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.stream.Stream;
 
-/** 程序文件的目录约定（只在文件系统侧；数据包侧见 loader.DataPackSync）。 */
+/**
+ * 程序/媒体文件的目录约定。
+ * - 单人模式：<存档>/res/program/（随存档走）
+ * - 多人模式：<config>/codeblock/res/program/（固定位置，客户端传文件到此）
+ * - res/media  ：存放媒体文件（mp3/wav/ogg 等），playAudio 从这里取
+ */
 public final class CodeBlockPaths {
-    private static final Path ROOT = FabricLoader.getInstance().getConfigDir().resolve("codeblock");
+    // 世界存档根目录（<saves>/<level>），由 CodeBlockMod 在世界加载时设置。
+    private static volatile Path worldRoot = null;
+    // 兜底：世界尚未加载时（极早期）用 config 目录，避免 NPE
+    private static final Path FALLBACK = FabricLoader.getInstance().getConfigDir().resolve("codeblock");
+    /** 是否运行在多人服务端（无世界存档时启用 config 目录） */
+    private static volatile boolean multiplayerMode = false;
 
-    private CodeBlockPaths() {}
-
-    private static Path dir(String name) {
-        Path p = ROOT.resolve(name);
-        try {
-            Files.createDirectories(p);
-        } catch (Exception ignored) {
-        }
-        return p;
+    private CodeBlockPaths() {
     }
 
-    /** DSL 源 / .java / .class 统一放这里，文件名形如 CB_<随机id>.<ext> */
+    /** 世界加载时由服务端生命周期事件调用：设置存档根目录并建好 res/program、res/media（顺带迁移旧程序）。 */
+    public static void setWorldRoot(Path root) {
+        worldRoot = root;
+        multiplayerMode = false;
+        try {
+            Files.createDirectories(programsDir());
+        } catch (Exception ignored) {
+        }
+        try {
+            Files.createDirectories(mediaDir());
+        } catch (Exception ignored) {
+        }
+        migrateOldPrograms();
+    }
+
+    /** 多人服启动时调用：切换到 config 目录作为固定路径。 */
+    public static void setMultiplayerMode() {
+        worldRoot = null;
+        multiplayerMode = true;
+        try {
+            Files.createDirectories(programsDir());
+        } catch (Exception ignored) {
+        }
+        try {
+            Files.createDirectories(mediaDir());
+        } catch (Exception ignored) {
+        }
+        migrateOldPrograms();
+    }
+
+    private static Path root() {
+        if (multiplayerMode) return FALLBACK;
+        return worldRoot != null ? worldRoot : FALLBACK;
+    }
+
+    /** 程序目录：<存档>/res/program（CB_<id>.java / .class / .codescript / .blocks） */
     public static Path programsDir() {
-        return dir("programs");
+        return root().resolve("res").resolve("program");
+    }
+
+    /** 媒体目录：<存档>/res/media（mp3/wav/ogg 等，playAudio 从这里取） */
+    public static Path mediaDir() {
+        return root().resolve("res").resolve("media");
     }
 
     /** 仅放 .class（路径 B，外部 IDE 编译产物） */
     public static Path classesDir() {
-        return dir("classes");
+        return root().resolve("res").resolve("classes");
     }
 
     /** 仅放 DSL 源 */
     public static Path scriptsDir() {
-        return dir("scripts");
+        return root().resolve("res").resolve("scripts");
+    }
+
+    /**
+     * 首次把旧 config/codeblock/programs 下的程序挪到新世界 res/program。
+     * 同名的以新位置为准（不覆盖），不删除旧文件，安全幂等。
+     */
+    private static void migrateOldPrograms() {
+        Path old = FALLBACK.resolve("programs");
+        if (!Files.isDirectory(old)) return;
+        Path target = programsDir();
+        try (Stream<Path> s = Files.list(old)) {
+            s.forEach(p -> {
+                String name = p.getFileName().toString();
+                if (!name.startsWith("CB_")) return;
+                Path dest = target.resolve(name);
+                if (Files.exists(dest)) return; // 新位置已有，保留新的
+                try {
+                    Files.move(p, dest, StandardCopyOption.REPLACE_EXISTING);
+                } catch (Exception ignore) {
+                }
+            });
+        } catch (Exception ignored) {
+        }
     }
 }

@@ -3,8 +3,10 @@
   "id": "codeblockmod",
   "version": "${version}",
   "name": "CodeBlock Mod",
-  "description": "在 MC 里写代码：代码方块接入红石，cin/cout 读写信号，运行时编译 Java / 解释 DSL，定时热重载。红石强度 0-15 即十六进制 0-F。",
-  "authors": ["zhangky"],
+  "description": "在 MC 里写代码：代码方块接入红石，cin/cout 读写信号，运行时编译 Java / 解释 DSL，定时热重载。红石强度 0-15 即十六进制 0-F。对准方块按 B（或右键）即可用系统默认浏览器打开 Blockly 图形化编辑器（独立窗口，输入法/快捷键/右键菜单均原生正常，无需下载 Chromium）。选装 MCEF Modern 后可用 Shift+B 唤出游戏内嵌编辑器。",
+  "authors": [
+    "zhangky"
+  ],
   "contact": {
     "homepage": "https://codeblock-mod.github.io"
   },
@@ -16,11 +18,18 @@
       {
         "value": "codeblockmod.CodeBlockMod"
       }
+    ],
+    "client": [
+      {
+        "value": "codeblockmod.client.CodeBlockModClient"
+      }
     ]
   },
   "depends": {
     "fabricloader": ">=0.19.3",
     "fabric-api": ">=0.140.0",
     "minecraft": ">=26.2 <26.3"
+  },
+  "suggests": {
   }
 }

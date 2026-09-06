@@ -1,4 +1,9 @@
 {
   "block.codeblockmod.code_block": "代码方块",
-  "item.codeblockmod.code_block": "代码方块"
+  "item.codeblockmod.code_block": "代码方块",
+  "key.codeblockmod.blockly_editor": "打开图形化编辑器",
+  "key.codeblockmod.run": "手动运行代码方块",
+  "item.codeblockmod.trick": "你被骗了",
+  "advancement.codeblockmod.trick.title": "你被骗了",
+  "advancement.codeblockmod.trick.description": "吗？"
 }

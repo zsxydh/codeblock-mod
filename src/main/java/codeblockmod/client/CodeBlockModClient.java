@@ -1,0 +1,587 @@
+package codeblockmod.client;
+
+import codeblockmod.block.CodeBlockEntity;
+import codeblockmod.loader.InGameJavaCompiler;
+import codeblockmod.util.CodeBlockPaths;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.UUID;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * 客户端入口：注册 B 键与右键代码方块两种方式打开游戏内 Blockly 编辑器，
+ * 并起一个仅监听 127.0.0.1 的本地 HTTP 服务给内嵌浏览器提供页面与读写接口。
+ */
+public class CodeBlockModClient implements ClientModInitializer {
+    /** MCEF Modern 的 modid（注意是带横杠的 mcef-modern）。 */
+    private static final String MCEF_MOD_ID = "mcef-modern";
+
+    public static final KeyMapping KEY_BLOCKLY = KeyMappingHelper.registerKeyMapping(
+            new KeyMapping("key.codeblockmod.blockly_editor",
+                    InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, KeyMapping.Category.MISC));
+
+    /** 对准代码方块按 O：在（单人）服务端手动重新加载并运行一次程序。 */
+    public static final KeyMapping KEY_RUN = KeyMappingHelper.registerKeyMapping(
+            new KeyMapping("key.codeblockmod.run",
+                    InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_O, KeyMapping.Category.MISC));
+
+    public static int httpPort = 0;
+    private static boolean mcefAvailable = false;
+    private static LocalServer server;
+
+    @Override
+    public void onInitializeClient() {
+        // 注册 S2C 包：接收服务端回传的远程编译结果
+        RenamePacket.registerClientHandlers();
+        mcefAvailable = FabricLoader.getInstance().isModLoaded(MCEF_MOD_ID);
+        if (mcefAvailable) {
+            try {
+                McefBridge.init();
+            } catch (Throwable t) {
+                mcefAvailable = false;
+                System.err.println("[代码方块] MCEF 初始化失败，游戏内编辑器不可用：" + t);
+            }
+        }
+
+        server = new LocalServer();
+        try {
+            server.start(0);
+            httpPort = server.getPort();
+        } catch (Exception e) {
+            System.err.println("[代码方块] 本地编辑器服务启动失败：" + e);
+        }
+        // 游戏内（MCEF）编辑器里的「在浏览器打开」按钮回调：在系统浏览器中打开同一编辑器
+        LocalServer.browserOpener = (id) -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null) {
+                openInBrowserById(id, mc.player);
+            }
+        };
+
+        // 方式一：右键代码方块 -> 默认用系统默认浏览器打开编辑器（独立窗口，无需下载 Chromium）
+        //   右 Shift+右键 -> 打开游戏内改名界面（RenameScreen，支持中文输入法）
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (level.isClientSide() && hand == InteractionHand.MAIN_HAND) {
+                BlockEntity be = level.getBlockEntity(hit.getBlockPos());
+                if (be instanceof CodeBlockEntity cbe) {
+                    if (player.isShiftKeyDown()) {
+                        Minecraft.getInstance().setScreenAndShow(new RenameScreen(cbe.getBlockId(), cbe.isPaused()));
+                    } else {
+                        openInBrowser(cbe, player);
+                    }
+                }
+            }
+            return InteractionResult.PASS;
+        });
+
+        // 方式二：准星对着代码方块按 B -> 系统浏览器；Shift+B -> 游戏内编辑器（需 MCEF Modern）
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            boolean pressed = false;
+            while (KEY_BLOCKLY.consumeClick()) {
+                pressed = true;
+            }
+            if (!pressed || client.level == null || client.player == null || client.gui.screen() != null) {
+                return;
+            }
+            HitResult hr = client.hitResult;
+            if (hr == null || hr.getType() != HitResult.Type.BLOCK || !(hr instanceof BlockHitResult bhr)) {
+                return;
+            }
+            BlockEntity be = client.level.getBlockEntity(bhr.getBlockPos());
+            if (!(be instanceof CodeBlockEntity cbe)) {
+                return;
+            }
+            if (client.player.isShiftKeyDown()) {
+                openInGameEditor(cbe, client.player);
+            } else {
+                openInBrowser(cbe, client.player);
+            }
+        });
+
+        // 方式三：准星对着代码方块按 O -> 在（单人）服务端手动重新加载并运行一次程序
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            boolean runPressed = false;
+            while (KEY_RUN.consumeClick()) {
+                runPressed = true;
+            }
+            if (!runPressed || client.level == null || client.player == null || client.gui.screen() != null) {
+                return;
+            }
+            HitResult hr = client.hitResult;
+            if (hr == null || hr.getType() != HitResult.Type.BLOCK || !(hr instanceof BlockHitResult bhr)) {
+                return;
+            }
+            BlockEntity be = client.level.getBlockEntity(bhr.getBlockPos());
+            if (!(be instanceof CodeBlockEntity cbe)) {
+                return;
+            }
+            manualRun(client, bhr.getBlockPos(), cbe.getBlockId());
+        });
+
+        // 游戏内编辑器请求关闭（保存并应用后触发）：消费标志并关掉 BlocklyScreen
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (server != null && server.takeCloseRequest()
+                    && client.gui.screen() instanceof BlocklyScreen) {
+                client.setScreenAndShow(null);
+            }
+        });
+    }
+
+    /**
+     * 对准代码方块按 O：在（单人）集成服务端线程里对该方块 forceReload()（重新编译 .java 并运行一次）。
+     * 走集成服务端通道而非 Fabric 网络包——本模组的浏览器编辑器流程本身只支持单人，
+     * 这样可避免 26.2 网络包 API 的版本差异坑；多人服下给出友好提示。
+     */
+    private static void manualRun(Minecraft client, BlockPos pos, String blockId) {
+        Player clientPlayer = client.player;
+        IntegratedServer server = client.getSingleplayerServer();
+        if (server == null) {
+            if (blockId == null || blockId.isEmpty()) {
+                clientPlayer.sendSystemMessage(Component.literal("§7[代码方块] 方块 ID 尚未同步，请稍等一秒后再试。"));
+                return;
+            }
+            RenamePacket.sendManualRun(blockId);
+            clientPlayer.sendSystemMessage(Component.literal("§a[代码方块] 已请求服务器手动运行 id=" + blockId + "。"));
+            return;
+        }
+        ResourceKey<Level> dim = client.level.dimension();
+        ServerLevel slevel = server.getLevel(dim);
+        UUID uuid = clientPlayer.getUUID();
+        if (slevel == null) return;
+        server.execute(() -> {
+            BlockEntity e = slevel.getBlockEntity(pos);
+            if (!(e instanceof CodeBlockEntity cbe)) return;
+            cbe.forceReload();
+            slevel.updateNeighbourForOutputSignal(pos, slevel.getBlockState(pos).getBlock());
+            ServerPlayer sp = server.getPlayerList().getPlayer(uuid);
+            if (sp != null) {
+                sp.sendSystemMessage(Component.literal("[代码方块] ✦ 已手动运行 id=" + cbe.getBlockId()
+                        + (cbe.isError() ? (" | 错误: " + cbe.getStatus()) : " | 运行正常")));
+            }
+        });
+    }
+
+    /** 默认入口：用系统默认浏览器打开编辑器（独立窗口，IME/快捷键/右键菜单原生正常）。 */
+    public static void openInBrowser(CodeBlockEntity cbe, Player player) {
+        String id = cbe.getBlockId();
+        if (id == null || id.isEmpty()) {
+            player.sendSystemMessage(Component.literal("§7[代码方块] 方块 ID 尚未同步，请稍等一秒后再试。"));
+            return;
+        }
+        if (httpPort <= 0) {
+            player.sendSystemMessage(Component.literal("§e[代码方块] 本地编辑器服务未启动，无法在浏览器打开。"));
+            return;
+        }
+        String url = "http://127.0.0.1:" + httpPort + "/editor.html?id=" + id + "&_t=" + System.currentTimeMillis();
+        try {
+            openUri(url);
+            player.sendSystemMessage(Component.literal(
+                    "§a[代码方块] 已在系统浏览器打开编辑器（独立窗口）§7——输入法、Ctrl+C/V/X、Delete、右键菜单均正常；"
+                            + "对准方块按 " + KEY_RUN.getTranslatedKeyMessage().getString()
+                            + " 可手动运行一次，保存后 MC 约 1 秒自动应用。"));
+        } catch (Exception e) {
+            player.sendSystemMessage(Component.literal("§e[代码方块] 无法自动打开浏览器，请手动访问：§b" + url));
+            player.sendSystemMessage(Component.literal("§7原因：" + e.getMessage()));
+        }
+    }
+
+    /** 右 Shift+右键：在系统浏览器打开"改名"界面（?rename=1）。 */
+    public static void openInBrowserRename(CodeBlockEntity cbe, Player player) {
+        String id = cbe.getBlockId();
+        if (id == null || id.isEmpty()) {
+            player.sendSystemMessage(Component.literal("§7[代码方块] 方块 ID 尚未同步，请稍等一秒后再试。"));
+            return;
+        }
+        if (httpPort <= 0) {
+            player.sendSystemMessage(Component.literal("§e[代码方块] 本地编辑器服务未启动。"));
+            return;
+        }
+        String url = "http://127.0.0.1:" + httpPort + "/editor.html?id=" + id + "&rename=1&_t=" + System.currentTimeMillis();
+        try {
+            openUri(url);
+            player.sendSystemMessage(Component.literal(
+                    "§a[代码方块] 已打开改名界面§7——改完名字后代码文件变为 §bCB_" + id + ".java§7（输入名字点「改名」即可）"));
+        } catch (Exception e) {
+            player.sendSystemMessage(Component.literal("§e[代码方块] 无法自动打开浏览器，请手动访问：§b" + url));
+        }
+    }
+
+    /** 供 LocalServer 的 /openBrowser 回调：按 blockId 在系统浏览器打开。 */
+    public static void openInBrowserById(String id, Player player) {
+        if (id == null || id.isEmpty() || httpPort <= 0) {
+            return;
+        }
+        String url = "http://127.0.0.1:" + httpPort + "/editor.html?id=" + id + "&_t=" + System.currentTimeMillis();
+        try {
+            openUri(url);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 调起系统默认浏览器（不依赖 AWT，避免与 MC 的 GLFW 窗口抢焦点导致输入法异常）。 */
+    private static void openUri(String url) throws Exception {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (os.contains("win")) {
+            new ProcessBuilder("cmd", "/c", "start", "", url).start();
+        } else if (os.contains("mac") || os.contains("darwin")) {
+            new ProcessBuilder("open", url).start();
+        } else {
+            new ProcessBuilder("xdg-open", url).start();
+        }
+    }
+
+    /** 编辑器「用默认应用打开 Java 代码」：打开该方块对应的 CB_<id>.java；文件不存在则退回打开程序目录。 */
+    public static void openJavaFile(String id) {
+        Path f = CodeBlockPaths.programsDir().resolve("CB_" + id + ".java");
+        if (Files.exists(f)) openPath(f);
+        else openPath(CodeBlockPaths.programsDir());
+    }
+
+    /** 编辑器「打开代码文件夹」：在文件管理器打开程序目录。 */
+    public static void openFolder() {
+        openPath(CodeBlockPaths.programsDir());
+    }
+
+    /** 调起系统文件管理器/默认应用打开给定路径（文件或目录均可）。 */
+    private static void openPath(Path p) {
+        if (p == null) return;
+        String path = p.toAbsolutePath().toString();
+        String os = System.getProperty("os.name", "").toLowerCase();
+        try {
+            if (os.contains("win")) new ProcessBuilder("cmd", "/c", "start", "", path).start();
+            else if (os.contains("mac") || os.contains("darwin")) new ProcessBuilder("open", path).start();
+            else new ProcessBuilder("xdg-open", path).start();
+        } catch (Exception e) {
+            System.err.println("[代码方块] 打开路径失败：" + path + " -> " + e);
+        }
+    }
+
+    // ===== 远程编译：结果由网络线程写入，界面（渲染线程）读取 =====
+    /** 每次收到编译结果自增，界面据此判断"来了新结果"。 */
+    public static volatile int compileResultSeq = 0;
+    public static volatile boolean compileResultOk = false;
+    public static volatile String compileResultMsg = "";
+
+    /** 服务端回传编译结果（S2C 回调，运行在客户端网络线程）。 */
+    public static void onCompileResult(boolean ok, String msg) {
+        compileResultOk = ok;
+        compileResultMsg = msg == null ? "" : msg;
+        compileResultSeq++;
+    }
+
+    /**
+     * 远程编译：读取客户端本地的 CB_<id>.java，上传到服务端由服务端 javac 编译。
+     * 单人（集成服务端）直接在本地服务端线程编译；多人则走 C2S 包，结果由 S2C 回传。
+     * @return null 表示已发起（结果稍后通过 compileResultSeq 通知）；否则返回即时错误信息
+     */
+    public static String remoteCompile(String blockId) {
+        Minecraft mc = Minecraft.getInstance();
+        if (blockId == null || blockId.isEmpty()) return "方块 ID 尚未同步，无法编译。";
+        java.nio.file.Path f = CodeBlockPaths.programsDir().resolve("CB_" + blockId + ".java");
+        if (!java.nio.file.Files.exists(f)) {
+            return "本地没有代码文件 CB_" + blockId + ".java（请先在编辑器里保存一次）";
+        }
+        String code;
+        try {
+            code = java.nio.file.Files.readString(f, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return "读取本地代码失败：" + e.getMessage();
+        }
+        IntegratedServer server = mc.getSingleplayerServer();
+        if (server != null) {
+            // 单人：直接在服务端线程编译，结果同样写进上面的字段供界面显示
+            final String src = code;
+            server.execute(() -> {
+                String err = codeblockmod.CodeBlockMod.compileFromCode(blockId, src);
+                onCompileResult(err == null, err == null ? "编译成功，已载入新程序。" : err);
+            });
+            return null;
+        }
+        RenamePacket.sendRemoteCompile(blockId, code);
+        return null;
+    }
+
+    /**
+     * 改名：在（单人）集成服务端线程里找到对应方块实体，把它的名字（即文件键）改为 newName，
+     * 同步重命名 CB_<old>.* 程序文件、改写 .java 内的类名、更新 NBT 并广播。多人服暂不支持（提示）。
+     */
+    public static void renameBlock(String oldId, String newName) {
+        Minecraft mc = Minecraft.getInstance();
+        IntegratedServer server = mc.getSingleplayerServer();
+        if (server == null) {
+            if (oldId == null || oldId.isEmpty() || newName == null || newName.isEmpty()) {
+                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§e[代码方块] 方块 ID 尚未同步，无法改名。"));
+                return;
+            }
+            RenamePacket.sendRename(oldId, newName);
+            if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§a[代码方块] 已请求服务器改名。"));
+            return;
+        }
+        ResourceKey<Level> dim = mc.level.dimension();
+        server.execute(() -> {
+            CodeBlockEntity be = CodeBlockEntity.findById(oldId);
+            if (be == null) {
+                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§e[代码方块] 未找到要改名的方块（id=" + oldId + "）。"));
+                return;
+            }
+            String before = be.getBlockId();
+            be.setBlockName(newName);
+            if (mc.player != null) mc.player.sendSystemMessage(Component.literal(
+                    "§a[代码方块] 已改名：" + before + " → " + be.getBlockId() + "（文件 CB_" + be.getBlockId() + ".java）"));
+        });
+    }
+
+    /**
+     * 切换方块的暂停/继续状态（在集成服务端线程执行）。
+     * 暂停时中断后台程序 + 清零红石输出；不存 NBT，重进存档自动恢复运行。
+     */
+    public static void togglePause(String blockId) {
+        Minecraft mc = Minecraft.getInstance();
+        IntegratedServer server = mc.getSingleplayerServer();
+        if (server == null) {
+            if (blockId == null || blockId.isEmpty()) {
+                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§e[代码方块] 方块 ID 尚未同步。"));
+                return;
+            }
+            RenamePacket.sendTogglePause(blockId);
+            if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§a[代码方块] 已请求服务器切换暂停/继续。"));
+            return;
+        }
+        server.execute(() -> {
+            CodeBlockEntity be = CodeBlockEntity.findById(blockId);
+            if (be == null) return;
+            be.togglePause();
+            ServerPlayer sp = mc.player == null ? null : server.getPlayerList().getPlayer(mc.player.getUUID());
+            if (sp != null) {
+                sp.sendSystemMessage(Component.literal(
+                        be.isPaused() ? "§e[代码方块] 已暂停 id=" + blockId + "（重进存档恢复运行）"
+                                : "§a[代码方块] 已继续运行 id=" + blockId));
+            }
+        });
+    }
+
+    /** 游戏内嵌编辑器（可选，需安装 MCEF Modern 提供 Chromium 内核）。 */
+    private static void openInGameEditor(CodeBlockEntity cbe, Player player) {
+        if (!mcefAvailable) {
+            player.sendSystemMessage(Component.literal(
+                    "§e[代码方块] 游戏内编辑器需要额外安装 §bMCEF Modern §e模组（提供内嵌 Chromium）。"));
+            player.sendSystemMessage(Component.literal(
+                    "§7默认用系统浏览器更省事：对准方块按 §bB§7 即可。https://modrinth.com/project/mcef-modern"));
+            return;
+        }
+        String id = cbe.getBlockId();
+        if (id == null || id.isEmpty()) {
+            player.sendSystemMessage(Component.literal("§7[代码方块] 方块 ID 尚未同步，请稍等一秒后再试。"));
+            return;
+        }
+        var init = McefBridge.initialization;
+        if (init != null && !init.isDone()) {
+            player.sendSystemMessage(Component.literal(
+                    "§e[代码方块] Chromium 内核下载/解压中（仅此一次），请稍候…"));
+            McefBridge.openEditor(id, loadProgram(id).orElse(""));
+            return;
+        }
+        McefBridge.openEditor(id, loadProgram(id).orElse(""));
+    }
+
+    /** 读取该方块已有的程序（优先 .java，其次 .codescript）。 */
+    public static Optional<String> loadProgram(String id) {
+        if (id == null || id.isEmpty()) {
+            return Optional.empty();
+        }
+        Path dir = CodeBlockPaths.programsDir();
+        Path java = dir.resolve("CB_" + id + ".java");
+        Path dsl = dir.resolve("CB_" + id + ".codescript");
+        try {
+            if (Files.exists(java)) {
+                return Optional.of(Files.readString(java, StandardCharsets.UTF_8));
+            }
+            if (Files.exists(dsl)) {
+                return Optional.of(Files.readString(dsl, StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {
+        }
+        return Optional.empty();
+    }
+
+    /** 读取该方块已保存的 Blockly 积木 XML（编辑器重开时据此还原图形）。 */
+    public static Optional<String> loadBlocks(String id) {
+        if (id == null || id.isEmpty()) {
+            return Optional.empty();
+        }
+        Path blocks = CodeBlockPaths.programsDir().resolve("CB_" + id + ".blocks");
+        try {
+            if (Files.exists(blocks)) {
+                return Optional.of(Files.readString(blocks, StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {
+        }
+        return Optional.empty();
+    }
+
+    /** 保存程序：先写临时文件再原子改名，避免服务端读到半截文件。同时落一份 Blockly XML 供重编辑。 */
+    public static void saveProgram(String id, String ext, String code, String xml) {
+        if (id == null || id.isEmpty()) {
+            return;
+        }
+        String safeExt = "java".equals(ext) ? "java" : "codescript";
+        Path dir = CodeBlockPaths.programsDir();
+        Path target = dir.resolve("CB_" + id + "." + safeExt);
+        Path tmp = dir.resolve("CB_" + id + "." + safeExt + ".tmp");
+        Path blocksTarget = dir.resolve("CB_" + id + ".blocks");
+        Path blocksTmp = dir.resolve("CB_" + id + ".blocks.tmp");
+        try {
+            Files.createDirectories(dir);
+            Files.writeString(tmp, code, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (Exception atomicFailed) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (xml != null && !xml.isEmpty()) {
+                Files.writeString(blocksTmp, xml, StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                try {
+                    Files.move(blocksTmp, blocksTarget, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (Exception atomicFailed) {
+                    Files.move(blocksTmp, blocksTarget, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[代码方块] 保存程序失败：" + e);
+        }
+    }
+
+    /**
+     * 读取方块的命令配置（命令文本 + 模式 + 是否始终激活）。
+     * 存在 CB_<id>.cmdconfig 文件时从文件读，否则返回默认空配置。
+     */
+    public static String loadCmdConfig(String id) {
+        if (id == null || id.isEmpty()) {
+            return "{\"command\":\"\",\"mode\":0,\"auto\":false}";
+        }
+        Path f = CodeBlockPaths.programsDir().resolve("CB_" + id + ".cmdconfig");
+        try {
+            if (Files.exists(f)) {
+                String json = Files.readString(f, StandardCharsets.UTF_8);
+                return json.isBlank() ? "{\"command\":\"\",\"mode\":0,\"auto\":false}" : json;
+            }
+        } catch (Exception ignored) {
+        }
+        return "{\"command\":\"\",\"mode\":0,\"auto\":false}";
+    }
+
+    /**
+     * 保存方块的命令配置：写 .cmdconfig 文件 + 通知服务端更新方块实体的命令字段。
+     */
+    public static void saveCmdConfig(String id, String command, int mode, boolean auto) {
+        if (id == null || id.isEmpty()) return;
+        Path dir = CodeBlockPaths.programsDir();
+        Path target = dir.resolve("CB_" + id + ".cmdconfig");
+        String json = "{\"command\":" + jsonLit(command) + ",\"mode\":" + mode + ",\"auto\":" + auto + "}";
+        try {
+            Files.createDirectories(dir);
+            Files.writeString(target, json, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+        } catch (Exception e) {
+            System.err.println("[代码方块] 保存命令配置失败：" + e);
+        }
+        // 通知服务端更新方块实体
+        Minecraft mc = Minecraft.getInstance();
+        IntegratedServer server = mc.getSingleplayerServer();
+        if (server == null) return;
+        ResourceKey<Level> dim = mc.level.dimension();
+        server.execute(() -> {
+            CodeBlockEntity be = CodeBlockEntity.findById(id);
+            if (be != null) {
+                be.setCommandConfig(command, mode, auto);
+            }
+        });
+    }
+
+    /**
+     * 编译某方块的程序（游戏内 javac，无 JDK 时回退 ECJ 附加模组），
+     * 把产物 .class 写在 Java 源码同目录、同名（CB_<id>.class，内部类用全限定名）。
+     * 返回 JSON：{"ok":bool,"output":str}。
+     */
+    public static String compileProgram(String id) {
+        Path dir = CodeBlockPaths.programsDir();
+        Path java = dir.resolve("CB_" + id + ".java");
+        if (!Files.exists(java)) {
+            return "{\"ok\":false,\"output\":\"找不到 CB_" + id + ".java，请先保存程序。\"}";
+        }
+        String src;
+        try {
+            src = Files.readString(java, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return "{\"ok\":false,\"output\":\"读取源码失败：" + e + "\"}";
+        }
+        InGameJavaCompiler.Result r = InGameJavaCompiler.compile(src);
+        if (!r.ok) {
+            return "{\"ok\":false,\"output\":" + jsonLit(r.error) + "}";
+        }
+        StringBuilder written = new StringBuilder();
+        try {
+            for (Map.Entry<String, byte[]> e : r.classes.entrySet()) {
+                String fname = e.getKey().replace('.', '/') + ".class";
+                Path out = dir.resolve(fname);
+                Files.createDirectories(out.getParent());
+                Files.write(out, e.getValue());
+                written.append(out.getFileName()).append(" ");
+            }
+        } catch (Exception e) {
+            return "{\"ok\":false,\"output\":\"编译成功但写出 .class 失败：" + e + "\"}";
+        }
+        return "{\"ok\":true,\"output\":" + jsonLit("编译成功 ✓\n已写出：" + written.toString().trim()) + "}";
+    }
+
+    /** 把任意字符串转成 JSON 字符串字面量（转义双引号、反斜杠、控制字符）。 */
+    private static String jsonLit(String s) {
+        if (s == null) return "\"\"";
+        StringBuilder sb = new StringBuilder(s.length() + 2).append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+                    else sb.append(c);
+                }
+            }
+        }
+        return sb.append('"').toString();
+    }
+}

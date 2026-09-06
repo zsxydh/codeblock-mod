@@ -1,0 +1,8 @@
+{
+  "block.codeblockmod.code_block": "Code Block",
+  "item.codeblockmod.code_block": "Code Block",
+  "key.codeblockmod.blockly_editor": "Open Blockly Editor",
+  "item.codeblockmod.trick": "You Got Tricked",
+  "advancement.codeblockmod.trick.title": "You Got Tricked",
+  "advancement.codeblockmod.trick.description": "You thought you mined the Code Block... it just hid."
+}

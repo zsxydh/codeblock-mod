@@ -10,6 +10,8 @@ base {
 }
 
 repositories {
+    mavenCentral()
+    maven { url 'https://maven.dimaskama.net/releases' }
 }
 
 loom {
@@ -23,10 +25,22 @@ loom {
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    // 26.2 未混淆：fabric-api 真实坐标为 net.fabricmc.fabric-api:fabric-api
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-    // 26.2 中 item-group-api-v1 已重命名为 creative-tab-api-v1，需显式声明（含 CreativeModeTabEvents）
     implementation "net.fabricmc.fabric-api:fabric-creative-tab-api-v1:5.0.14+d871b99e9e"
+    // MCEF Modern：游戏内嵌 Chromium，承载 Blockly 编辑器（客户端库，仅客户端加载）
+    implementation "net.dimaskama:mcef-modern:0.3.3+mc26.2.jcef146.0.10"
+    // MP3 解码（让 playAudio 能播 mp3；wav 由 JDK 原生支持）。
+    // mp3spi 解码依赖 jlayer（MPEG 帧解码）+ tritonus-share（FormatConversionProvider 基类），
+    // 三者都必须打进 mod jar，否则运行时 NoClassDefFound。
+    // implementation：编译期可见，使代码能直接 new mp3spi 的类，绕开 JDK AudioSystem 的 SPI 发现
+    //   （Fabric 把库封进 META-INF/jars 嵌套 jar，JDK 的 ServiceLoader 扫不到，导致 MP3 静默失败）。
+    // include：运行时打进 META-INF/jars，供 mod 的 IsolatedClassLoader 加载。
+    implementation "com.googlecode.soundlibs:mp3spi:1.9.5.4"
+    implementation "com.googlecode.soundlibs:jlayer:1.0.1.4"
+    implementation "com.googlecode.soundlibs:tritonus-share:0.3.7.4"
+    include "com.googlecode.soundlibs:mp3spi:1.9.5.4"
+    include "com.googlecode.soundlibs:jlayer:1.0.1.4"
+    include "com.googlecode.soundlibs:tritonus-share:0.3.7.4"
 }
 
 processResources {

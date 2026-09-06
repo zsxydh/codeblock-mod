@@ -2,20 +2,29 @@ package codeblockmod;
 
 import codeblockmod.block.CodeBlock;
 import codeblockmod.block.CodeBlockEntity;
+import codeblockmod.block.PlayerUseTracker;
 import codeblockmod.item.CodeBlockItem;
 import codeblockmod.loader.DataPackSync;
+import codeblockmod.loader.ProgramLoader;
+import codeblockmod.util.CodeBlockPaths;
+import codeblockmod.client.RenamePacket;
+import net.minecraft.server.MinecraftServer;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.Registry;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import org.slf4j.Logger;
@@ -30,7 +39,10 @@ public class CodeBlockMod implements ModInitializer {
 
     public static final Block CODE_BLOCK = Registry.register(
             BuiltInRegistries.BLOCK, CODE_BLOCK_ID,
-            new CodeBlock(BlockBehaviour.Properties.of().strength(3.0f).requiresCorrectToolForDrops().setId(CODE_BLOCK_KEY)));
+            new CodeBlock(BlockBehaviour.Properties.of()
+                    .strength(-1.0f, 3_600_000.0f)
+                    .isRedstoneConductor((state, level, pos) -> false)
+                    .setId(CODE_BLOCK_KEY)));
     public static final CodeBlockItem CODE_BLOCK_ITEM = Registry.register(
             BuiltInRegistries.ITEM, CODE_BLOCK_ID,
             new CodeBlockItem(CODE_BLOCK));
@@ -39,20 +51,137 @@ public class CodeBlockMod implements ModInitializer {
             net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder
                     .create(CodeBlockEntity::new, CODE_BLOCK).build());
 
+    public static final Identifier TRICK_ID = Identifier.fromNamespaceAndPath(MOD_ID, "trick");
+    public static final ResourceKey<Item> TRICK_KEY = ResourceKey.create(BuiltInRegistries.ITEM.key(), TRICK_ID);
+    public static final Item TRICK_ITEM = Registry.register(
+            BuiltInRegistries.ITEM, TRICK_ID,
+            new Item(new Item.Properties().setId(TRICK_KEY)));
+
     private static ResourceKey<net.minecraft.world.item.CreativeModeTab> tabKey(String name) {
         return ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.fromNamespaceAndPath("minecraft", name));
     }
 
+    public static void handleRename(String oldId, String newName) {
+        CodeBlockEntity be = CodeBlockEntity.findById(oldId);
+        if (be == null) return;
+        be.setBlockName(newName);
+    }
+
+    public static void handleTogglePause(String blockId) {
+        CodeBlockEntity be = CodeBlockEntity.findById(blockId);
+        if (be == null) return;
+        be.togglePause();
+    }
+
+    public static void handleManualRun(String blockId) {
+        CodeBlockEntity be = CodeBlockEntity.findById(blockId);
+        if (be == null) return;
+        be.forceReload();
+        if (be.getLevel() != null) {
+            be.getLevel().updateNeighbourForOutputSignal(be.getBlockPos(), be.getBlockState().getBlock());
+        }
+    }
+
+    /**
+     * 远程编译核心（必须在服务端主线程调用）：
+     * ① 把客户端传来的代码写入服务端程序目录 CB_<blockId>.java；
+     * ② 删除该方块旧的 .class 产物，强制重新编译（否则会命中「.class 不旧于 .java」的编译缓存）；
+     * ③ 用服务端 JDK 的 javac 编译并加载（ProgramLoader.resolve）；
+     * ④ 让对应方块立刻 forceReload() 用上新程序。
+     * @return null 表示成功；否则返回错误信息
+     */
+    public static String compileFromCode(String blockId, String code) {
+        if (blockId == null || blockId.isEmpty()) return "方块 ID 为空，无法编译。";
+        if (code == null || code.isBlank()) return "代码内容为空，无法编译。";
+        try {
+            java.nio.file.Path dir = CodeBlockPaths.programsDir();
+            java.nio.file.Files.createDirectories(dir);
+            // 变量名不能叫 java，否则会遮蔽 java.* 包名导致后续 Files 调用解析失败
+            java.nio.file.Path srcFile = dir.resolve("CB_" + blockId + ".java");
+            java.nio.file.Files.writeString(srcFile, code, java.nio.charset.StandardCharsets.UTF_8);
+
+            // 强制重编：清掉旧产物，避免加载到上一次的 .class
+            try (var s = java.nio.file.Files.list(dir)) {
+                s.filter(p -> {
+                    String n = p.getFileName().toString();
+                    return n.startsWith("CB_" + blockId) && n.endsWith(".class");
+                }).forEach(p -> {
+                    try { java.nio.file.Files.deleteIfExists(p); } catch (Exception ignored) { }
+                });
+            } catch (Exception ignored) { }
+
+            ProgramLoader.resolve(blockId);   // 编译 + 落盘 .class + 加载，失败会抛异常
+        } catch (Throwable t) {
+            String m = t.getMessage();
+            return (m == null || m.isBlank()) ? t.toString() : m;
+        }
+        // 编译成功：让方块立即换上新程序（找不到实体说明区块没加载，代码已存好，进区块时自动加载）
+        try {
+            CodeBlockEntity be = CodeBlockEntity.findById(blockId);
+            if (be != null) {
+                be.forceReload();
+                if (be.getLevel() != null) {
+                    be.getLevel().updateNeighbourForOutputSignal(
+                            be.getBlockPos(), be.getBlockState().getBlock());
+                }
+            }
+        } catch (Throwable t) {
+            LOGGER.warn("[代码方块] 远程编译成功但刷新方块失败：{}", t.toString());
+        }
+        return null;
+    }
+
+    /** 收到客户端上传的代码：切回服务端主线程编译，再把结果 S2C 回传给该玩家。 */
+    public static void handleRemoteCompile(String blockId, String code, ServerPlayer player) {
+        if (player == null) return;
+        // 26.2 的 ServerPlayer 没有 getServer()；改从所在 ServerLevel 取服务端实例
+        MinecraftServer server = (player.level() instanceof net.minecraft.server.level.ServerLevel sl)
+                ? sl.getServer() : null;
+        if (server == null) return;
+        server.execute(() -> {
+            String err = compileFromCode(blockId, code);
+            String msg = err == null ? "编译成功，服务端已载入新程序。" : err;
+            // 编译报错可能很长，截断后再回传，避免超出包长度上限
+            if (msg.length() > 1800) msg = msg.substring(0, 1800) + " …（已截断）";
+            try {
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                        new RenamePacket.CompileResultPayload(err == null ? "1" : "0", msg));
+            } catch (Throwable t) {
+                LOGGER.warn("[代码方块] 回传编译结果失败：{}", t.toString());
+            }
+        });
+    }
+
     @Override
     public void onInitialize() {
-        // 既放在红石标签页，也放在管理员方块标签页（命令方块同列）
-        CreativeModeTabEvents.modifyOutputEvent(tabKey("redstone_blocks"))
+        CreativeModeTabEvents.modifyOutputEvent(tabKey("functional_blocks"))
                 .register(entries -> entries.prepend(CODE_BLOCK_ITEM));
-        CreativeModeTabEvents.modifyOutputEvent(tabKey("op_blocks"))
-                .register(entries -> entries.prepend(CODE_BLOCK_ITEM));
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> DataPackSync.sync(server));
-        // 26.2 中 Block.getTicker 已移除，方块每 tick 执行改由服务端统一驱动（见 CodeBlockEntity.tickAll）
-        ServerTickEvents.END_SERVER_TICK.register(server -> CodeBlockEntity.tickAll());
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            // 单人模式：使用存档目录；多人模式（dedicated server）：使用 config/codeblock
+            if (server.isDedicatedServer()) {
+                CodeBlockPaths.setMultiplayerMode();
+            } else {
+                CodeBlockPaths.setWorldRoot(server.getWorldPath(LevelResource.ROOT));
+            }
+            DataPackSync.sync(server);
+        });
+        ServerTickEvents.END_SERVER_TICK.register(server -> CodeBlockEntity.tickAll(server));
+        AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> {
+            if (!level.isClientSide() && level.getBlockEntity(pos) instanceof CodeBlockEntity cbe) {
+                if (player instanceof ServerPlayer sp) cbe.startMining(sp);
+            }
+            return InteractionResult.PASS;
+        });
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (!level.isClientSide()) {
+                PlayerUseTracker.record(level, hit.getBlockPos(),
+                        player.getName() == null ? "" : player.getName().getString());
+            }
+            return InteractionResult.PASS;
+        });
+        // 注册多人网络包：改名、暂停/继续、手动运行
+        RenamePacket.registerServerHandlers();
+        // 客户端处理程序由 CodeBlockModClient 统一注册（包含 S2C 包）
         LOGGER.info("CodeBlock Mod 已加载：代码方块可用，红石强度 0-15 = 十六进制 0-F。");
     }
 }

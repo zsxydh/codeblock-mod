@@ -34,6 +34,9 @@ public final class InGameJavaCompiler {
         Result r = new Result();
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
+            // 兜底：玩家用 JRE 启动（无系统 javac）时，尝试调用 ecj 可选附加模组内置的编译器
+            Result viaEcj = tryEcj(source);
+            if (viaEcj != null) return viaEcj;
             r.ok = false;
             r.error = "未检测到系统 JDK 的 javac（当前为 JRE）。请用 JDK 启动 MC，或安装 ecj 可选附加模组。";
             return r;
@@ -90,8 +93,9 @@ public final class InGameJavaCompiler {
     }
 
     private static String extractClassName(String src) {
+        // 支持中文等 Unicode 类名（CB_循环 等）：Java 标识符允许 Unicode 字母
         java.util.regex.Pattern p = java.util.regex.Pattern.compile(
-                "(?:public\\s+)?(?:final\\s+)?class\\s+([A-Za-z_][A-Za-z0-9_]*)");
+                "(?:public\\s+)?(?:final\\s+)?class\\s+([\\p{L}_][\\p{L}\\p{N}_]*)");
         var m = p.matcher(src);
         return m.find() ? m.group(1) : null;
     }
@@ -100,12 +104,22 @@ public final class InGameJavaCompiler {
         List<Path> paths = new ArrayList<>();
         try {
             for (ModContainer mod : FabricLoader.getInstance().getAllMods()) {
-                for (Path p : mod.getOrigin().getPaths()) {
-                    if (p.toString().endsWith(".jar")) paths.add(p);
+                // 逐个 mod 容错：NESTED 等无路径的 origin 会抛异常，跳过它继续收集其余 mod，
+                // 避免一次异常中断整个 classpath 收集（否则排在其后的 mod jar 都进不了编译路径）。
+                try {
+                    for (Path p : mod.getOrigin().getPaths()) {
+                        if (p.toString().endsWith(".jar")) paths.add(p);
+                    }
+                } catch (Exception ignored) {
                 }
             }
             ModContainer mc = FabricLoader.getInstance().getModContainer("minecraft").orElse(null);
-            if (mc != null) for (Path p : mc.getOrigin().getPaths()) paths.add(p);
+            if (mc != null) {
+                try {
+                    for (Path p : mc.getOrigin().getPaths()) paths.add(p);
+                } catch (Exception ignored) {
+                }
+            }
         } catch (Exception e) {
             CodeBlockMod.LOGGER.warn("构建编译 classpath 失败: {}", e.getMessage());
         }
@@ -115,5 +129,32 @@ public final class InGameJavaCompiler {
             sb.append(p);
         }
         return sb.toString();
+    }
+
+    /**
+     * ECJ 兜底：通过反射调用可选附加模组 codeblock_ecj 的内置编译器。
+     * 该模组未安装或调用失败时返回 null，交由上层走原 JRE 报错分支。
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Result tryEcj(String source) {
+        try {
+            Class<?> ecj = Class.forName("codeblock_ecj.EcjCompiler");
+            Object compiled = ecj.getMethod("compile", String.class, String.class)
+                    .invoke(null, source, buildClasspath());
+            Class<?> compiledClass = compiled.getClass();
+            boolean ok = (boolean) compiledClass.getField("ok").get(compiled);
+            if (!ok) {
+                Result r = new Result();
+                r.ok = false;
+                r.error = (String) compiledClass.getField("error").get(compiled);
+                return r;
+            }
+            Result r = new Result();
+            r.ok = true;
+            r.classes.putAll((Map<String, byte[]>) compiledClass.getField("classes").get(compiled));
+            return r;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 }

@@ -11,4 +11,327 @@ public interface CodeContext {
 
     /** 向某通道（方块某个面）输出红石强度，自动 clamp 到 0-15。 */
     void writeOutput(int channel, int value);
+
+    /**
+     * 读取一个跨 tick 持久化的整数状态（计时器、计数器、标志位等都靠它）。
+     * 每个代码方块有自己独立的状态表，key 不存在时返回 0。
+     */
+    int getStateInt(String key);
+
+    /** 写入一个跨 tick 持久化的整数状态。 */
+    void setState(String key, int value);
+
+    /**
+     * 协作式等待：让方块在接下来 n 个游戏 tick 内"什么都不做"（不调用 onTick），
+     * 既不阻塞游戏线程也不会卡服。用于实现延时 / 计时器。1 tick ≈ 50ms（20 tick/秒）。
+     */
+    void sleepTicks(long n);
+
+    /**
+     * 阻塞式等待指定毫秒（真阻塞，而非协作式跳过）。用于在 while 永久循环里让出 CPU、降低频率，
+     * 并能在被看门狗/重载中断时立即退出循环。1 秒 = 1000 毫秒。
+     */
+    void sleep(long millis);
+
+    // ===== 控制台 / 聊天框输出 =====
+
+    /**
+     * 在聊天框发送一条文字消息（方圆 64 格内的所有玩家可见）。
+     * @param text 消息文本（支持 Minecraft 颜色代码如 §c红色 §6金色 §b青色 等）
+     */
+    void sendMessage(String text);
+
+    /**
+     * 发送带点击事件的聊天消息（鼠标悬停下划线 + 点击打开链接/执行命令）。
+     * @param text 显示文本
+     * @param url  点击后打开的 URL 或命令（以 "http" 开头为链接，否则视为 MC 命令）
+     */
+    void sendClickable(String text, String url);
+
+    /**
+     * 播放音效（方圆 16 格内所有玩家可听到）。
+     * @param soundId 音效 ID，例如 "block.note_block.harp"、"entity.experience_orb.pickup"、
+     *                "block.anvil.use"、"entity.player.levelup"、"ui.button.click"
+     */
+    void playSound(String soundId);
+
+    /**
+     * 在玩家热力栏上方显示短暂文字（Action Bar），约 3 秒消失。
+     * 支持颜色代码。
+     */
+    void sendActionBar(String text);
+
+    /**
+     * 在屏幕中央显示大标题文字（全屏可见），支持颜色代码。
+     */
+    void sendTitle(String text);
+
+    // ===== 扩展 I/O =====
+
+    /** 读取所有6个面的红石强度，返回最大值。 */
+    int readInputMax();
+
+    /** 向所有6个面同时输出相同强度（自动 clamp 到 0-15）。 */
+    void writeOutputAll(int value);
+
+    /** 调试：返回 6 个方向当前红石输入强度的可读字符串，用于确认拉杆/压力板到底接在哪一面。 */
+    String debugInputs();
+
+    /**
+     * 检测某通道输入是否发生变化（与上次调用此方法时的值不同）。
+     * <p>
+     * 用法：在 while 循环中每轮调用，只在按钮按下/松开等"边沿"时返回 true，
+     * 避免按钮信号持续高电平被反复识别为多次按下（按钮抖动问题）。
+     * <p>
+     * 示例：
+     * <pre>{@code
+     * if (ctx.inputChanged(4)) {        // 西面信号变了
+     *     if (ctx.readInput(4) > 0) {   // 且现在变高了 = 按下
+     *         // 只在这里执行"按下一次"的逻辑
+     *     }
+     * }
+     * }</pre>
+     */
+    boolean inputChanged(int channel);
+
+    /**
+     * 通用值变化检测：当指定 key 对应的当前值与上次调用时不同才返回 true。
+     * 比 inputChanged(int) 更灵活——可以监控任意整数（不一定是红石通道），
+     * 比如变量、计算结果、多个信号的组合等。特别适合按钮去抖、状态迁移检测场景：
+     * 同一个键按得再快、信号持续多久，都只在"变化那一瞬间"返回 true 一次。
+     * 示例：
+     *   int westBtn = ctx.readInput(4);
+     *   if (ctx.valueChanged("westBtn", westBtn)) {
+     *       if (westBtn > 0) { count = count + 1; }  // 上升沿：按下才+1
+     *   }
+     * @param key   监控项的名字（每个独立监控对象用不同key，支持中文）
+     * @param value 当前值
+     * @return 当前值与上次记录的不同时返回 true；首次调用也返回 true
+     */
+    boolean valueChanged(String key, int value);
+
+    // ===== 音频（自定义文件）=====
+
+    /**
+     * 从存档目录的 res/media/ 下播放音频文件（mp3/wav/ogg）。
+     * @param filename 文件名（不含路径前缀，如 "ding.mp3"）
+     * @param volume   音量 0.0~1.0
+     */
+    void playAudio(String filename, float volume);
+
+    /**
+     * 停止该代码方块当前正在播放的所有自定义音频（playAudio 触发的）。
+     */
+    void stopAudio();
+
+    /**
+     * 停止该代码方块当前正在播放的指定自定义音频文件。
+     * @param filename 文件名（不含路径前缀，如 "ding.mp3"），须与 playAudio 传入的文件名一致
+     */
+    void stopAudio(String filename);
+
+    /**
+     * 执行一条 Minecraft 命令（【最高权限】ALL_PERMISSIONS，位置=方块中心）。
+     * 命令文本可省略前导 "/"。此方法经主线程执行，不阻塞用户脚本线程。
+     * 即使执行者不是 OP、服务器关闭了命令，也能执行成功。
+     * 示例："say Hello"、"give @a diamond 1"、"setblock ~ ~ ~ stone"
+     * @param command 命令文本
+     */
+    void executeCommand(String command);
+
+    /**
+     * 以某个玩家的身份执行命令（权限同样强制拉满为 ALL_PERMISSIONS）。
+     * 好处：命令里的 {@code @s} 会指向这个玩家（例如 "give @s diamond 1" 直接进他背包），
+     * 且不需要他是 OP。
+     * @param playerName 玩家名（在线玩家，可忽略大小写）
+     * @param command    命令文本
+     */
+    void executeCommandAs(String playerName, String command);
+
+    // ===== 字符串状态（跨 tick 持久化）=====
+
+    /** 写入一个跨 tick 持久化的字符串状态（key 不存在时读取返回 ""）。 */
+    void setString(String key, String value);
+
+    /** 读取一个跨 tick 持久化的字符串状态，不存在返回 ""。 */
+    String getString(String key);
+
+    // ===== 字符串数组（一维）：通用的字符串数组，可当名单/记分表/排队序列等使用 =====
+
+    /** 向数组末尾追加一个字符串（允许重复）。 */
+    void arrayAdd(String key, String value);
+
+    /** 追加一个字符串，仅当数组里还没有它时才加（去重）。 */
+    void arrayAddOnce(String key, String value);
+
+    /** 从数组里移除第一个匹配的字符串。 */
+    void arrayRemove(String key, String value);
+
+    /** 清空整个数组。 */
+    void arrayClear(String key);
+
+    /** 数组长度（元素个数）。 */
+    int arraySize(String key);
+
+    /** 取数组第 index 个元素（0 起），越界返回 ""。 */
+    String arrayGet(String key, int index);
+
+    /** 查找字符串在数组里的位置（0 起），不存在返回 -1。 */
+    int arrayFind(String key, String value);
+
+    /** 把数组用分隔符拼成一个字符串（如用 "、" 连接成 "张三、李四"）。 */
+    String arrayJoin(String key, String separator);
+
+    // ===== 字符串二维数组：行 × 列的表格 =====
+
+    /** 清空整个二维数组。 */
+    void array2DClear(String key);
+
+    /** 设定二维数组的列数（初始化时调用）。 */
+    void array2DSetCols(String key, int cols);
+
+    /** 写入二维数组第 row 行第 col 列（都从 0 起）。行/列不够会自动补空串。 */
+    void array2DSet(String key, int row, int col, String value);
+
+    /** 取二维数组第 row 行第 col 列，越界返回 ""。 */
+    String array2DGet(String key, int row, int col);
+
+    /** 二维数组有多少行。 */
+    int array2DRows(String key);
+
+    /** 二维数组有多少列。 */
+    int array2DCols(String key);
+
+    /** 在整张二维表里查找字符串，返回所在行号（0 起），找不到返回 -1。 */
+    int array2DFind(String key, String value);
+
+    /** 把二维数组第 row 行用分隔符拼成一个字符串。 */
+    String array2DRowJoin(String key, int row, String separator);
+
+    // ===== 旧版兼容别名：listXxx 等同 arrayXxx（早期版本叫"名单"，保留以免老程序编译失败）=====
+
+    /** @deprecated 用 {@link #arrayAdd(String, String)}。 */
+    @Deprecated default void listAdd(String key, String value) { arrayAdd(key, value); }
+    /** @deprecated 用 {@link #arrayAddOnce(String, String)}。 */
+    @Deprecated default void listAddOnce(String key, String value) { arrayAddOnce(key, value); }
+    /** @deprecated 用 {@link #arrayRemove(String, String)}。 */
+    @Deprecated default void listRemove(String key, String value) { arrayRemove(key, value); }
+    /** @deprecated 用 {@link #arrayClear(String)}。 */
+    @Deprecated default void listClear(String key) { arrayClear(key); }
+    /** @deprecated 用 {@link #arraySize(String)}。 */
+    @Deprecated default int listSize(String key) { return arraySize(key); }
+    /** @deprecated 用 {@link #arrayGet(String, int)}。 */
+    @Deprecated default String listGet(String key, int index) { return arrayGet(key, index); }
+    /** @deprecated 用 {@link #arrayFind(String, String)}。 */
+    @Deprecated default int listFind(String key, String value) { return arrayFind(key, value); }
+    /** @deprecated 用 {@link #arrayJoin(String, String)}。 */
+    @Deprecated default String listJoin(String key, String separator) { return arrayJoin(key, separator); }
+
+    // ===== 玩家查询：识别"是谁按了按钮" =====
+
+    /** 返回距离代码方块最近的玩家名（默认 64 格内），没有则返回 ""。 */
+    String nearestPlayer();
+
+    /** 返回距离代码方块最近的玩家名（指定半径，格），没有则返回 ""。 */
+    String nearestPlayer(double radius);
+
+    /** 代码方块 64 格内的玩家数量。 */
+    int playerCount();
+
+    // ===== 精确识别"是谁按了按钮"（监听玩家右键交互，比 nearestPlayer 准）=====
+
+    /**
+     * 谁最后按过【相对本方块 (dx,dy,dz) 处】的方块？例：按钮装在西面一格 → whoUsed(-1,0,0)。
+     * <p>
+     * 这是监听玩家右键交互得到的，不靠"谁离得近"猜——多人围在一起时，
+     * 只有真正伸手按下去的那个人会被记到。
+     * 默认只认 20 刻（1 秒）内的交互，避免很久以前的操作被误判。
+     * @return 玩家名；没人按过或已超时返回 ""
+     */
+    String whoUsed(int dx, int dy, int dz);
+
+    /**
+     * 同 {@link #whoUsed(int, int, int)}，可自定义时间窗口。
+     * @param withinTicks 只认这么多 tick 内的交互（20 刻 = 1 秒）；传 0 或负数 = 不限时间
+     */
+    String whoUsed(int dx, int dy, int dz, int withinTicks);
+
+    /**
+     * 半径 radius 格内（含方块自身周围），谁【最近】交互过方块？
+     * 适合按钮装得比较随意、不想算相对坐标的场景；按钮不止一个时用这个最省事。
+     * @return 玩家名；没有返回 ""
+     */
+    String whoUsedNearby(double radius);
+
+    /**
+     * 同 {@link #whoUsedNearby(double)}，可自定义时间窗口。
+     * @param withinTicks 只认这么多 tick 内的交互；0 或负数 = 不限时间
+     */
+    String whoUsedNearby(double radius, int withinTicks);
+
+    // ===== 带返回值的命令：execute 条件判断 / store result =====
+
+    /**
+     * 执行命令并【拿到结果值】——这是给 /execute 这类条件命令用的。
+     * <ul>
+     *   <li>{@code 0} = 条件不成立 / 命令失败（如 execute if 判定为假）</li>
+     *   <li>{@code 1} = 命令执行成功</li>
+     *   <li>其他数值 = 命令本身返回的值（如 {@code execute store result}、
+     *       {@code data get}、{@code scoreboard players get} 这类带数值结果的命令）</li>
+     * </ul>
+     * 示例：
+     * <pre>{@code
+     * int r = ctx.executeCommandResult("execute if block ~ ~1 ~ minecraft:stone run say hi");
+     * if (r > 0) { ctx.writeOutput(5, 15); }   // 判定成立 → 输出红石信号
+     * }</pre>
+     * @param command 命令文本（可省略前导 "/"）
+     * @return 命令结果值，失败为 0
+     */
+    int executeCommandResult(String command);
+
+    /**
+     * 只判断命令是否成立（等价于 {@code executeCommandResult(cmd) > 0}），
+     * 专供 /execute 条件语句使用，写 if 更顺手。
+     * @param command 命令文本
+     * @return 条件成立（命令成功）返回 true，否则 false
+     */
+    boolean executeCommandTest(String command);
+
+    /**
+     * 以某玩家身份执行命令并拿结果值（权限最高，@s 指向他）。
+     * @param playerName 玩家名
+     * @param command    命令文本
+     * @return 命令结果值，失败为 0
+     */
+    int executeCommandResultAs(String playerName, String command);
+
+    // ===== 记分板读写（配合 execute store result score 闭环用）=====
+
+    /**
+     * 读取某玩家在记分板目标（objective）上的分数。
+     * 目标不存在 / 玩家还没有这条分数时返回 0。
+     * 等价命令：{@code scoreboard players get <player> <objective>}（其返回值就是分数本身）。
+     * @param objective 记分板目标名（如 "money"、"kills"）
+     * @param player    玩家名（在线或离线均可，离线玩家也能读历史分）
+     * @return 分数；查不到返回 0
+     */
+    int getScore(String objective, String player);
+
+    /**
+     * 设置某玩家在记分板目标上的分数。目标不存在时会自动创建一个 dummy 类型目标。
+     * 等价命令：{@code scoreboard players set <player> <objective> <value>}。
+     * @param objective 记分板目标名
+     * @param player    玩家名
+     * @param value     要设成的分数
+     */
+    void setScore(String objective, String player, int value);
+
+    /**
+     * 给某玩家在记分板目标上的分数增减（传负数即减法）。
+     * 等价命令：{@code scoreboard players add <player> <objective> <delta>}。
+     * @param objective 记分板目标名
+     * @param player    玩家名
+     * @param delta     增量（负数即减）
+     */
+    void addScore(String objective, String player, int delta);
 }
