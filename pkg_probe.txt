@@ -1,0 +1,6 @@
+﻿HIT  PauseScreen -> net/minecraft/client/gui/screens/PauseScreen.class
+HIT  DeathScreen -> net/minecraft/client/gui/screens/DeathScreen$TitleConfirmScreen.class
+HIT  TitleScreen -> net/minecraft/client/gui/screens/TitleScreen.class
+HIT  InventoryScreen -> net/minecraft/client/gui/screens/inventory/AbstractMountInventoryScreen.class
+HIT  CreativeModeInventoryScreen -> net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen$SlotWrapper.class
+HIT  screens/Screen\.class$ -> net/minecraft/client/gui/screens/Screen.class

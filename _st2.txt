@@ -1,0 +1,41 @@
+﻿=== staged status ===
+ M build.gradle
+ M src/main/java/codeblockmod/api/CodeContext.java
+ M src/main/java/codeblockmod/block/EntityContext.java
+ M src/main/java/codeblockmod/client/CodeBlockModClient.java
+ M src/main/resources/web/editor.html
+ D web/editor.html
+?? RULES.md
+?? _clean.txt
+?? _git_full.txt
+?? _git_info.txt
+?? _gitinfo.txt
+?? _probe.txt
+?? _st.txt
+?? _verify2.txt
+?? build_log.txt
+?? check_inline.js
+?? deploy_check.txt
+?? fix_vulkan.py
+?? glfw_close.txt
+?? glfw_closeI.txt
+?? glfw_methods.txt
+?? gr_probe.txt
+?? gui_all.txt
+?? gui_classes.txt
+?? gui_probe.txt
+?? inline_js.js
+?? inv_screen.txt
+?? inv_screens.txt
+?? jar_contents.txt
+?? mc_probe.txt
+?? pkg_probe.txt
+?? rt_probe.txt
+?? screen_check.txt
+?? screen_check2.txt
+?? screen_classes.txt
+?? screen_list.txt
+?? screen_list2.txt
+?? screen_pkg.txt
+?? screen_probe.txt
+?? shot_probe.txt

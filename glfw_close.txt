@@ -1,0 +1,9 @@
+﻿Compiled from "GLFWWindowCloseCallback.java"
+public abstract class org.lwjgl.glfw.GLFWWindowCloseCallback extends org.lwjgl.system.Callback implements org.lwjgl.glfw.GLFWWindowCloseCallbackI {
+  public static org.lwjgl.glfw.GLFWWindowCloseCallback create(long);
+  public static org.lwjgl.glfw.GLFWWindowCloseCallback createSafe(long);
+  public static org.lwjgl.glfw.GLFWWindowCloseCallback create(org.lwjgl.glfw.GLFWWindowCloseCallbackI);
+  protected org.lwjgl.glfw.GLFWWindowCloseCallback();
+  org.lwjgl.glfw.GLFWWindowCloseCallback(long);
+  public org.lwjgl.glfw.GLFWWindowCloseCallback set(long);
+}
