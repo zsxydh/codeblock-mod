@@ -1042,4 +1042,117 @@ public class EntityContext implements CodeContext {
                     radius > 0 ? radius : 3.0, withinTicks);
         }, "");
     }
+
+    // ===== 多方块通信总线：全局共享 Map，代码方块之间极速直传 =====
+    // 用静态字段，所有方块实例共享同一 JVM 内的同一张表。读写为纯内存操作，不触碰世界/红石/网络，
+    // 故不走 runOnMain（runOnMain 仅给"触碰世界"的操作用），直接在用户脚本线程读写即可，
+    // 因此"毫秒内到达、完全不受游戏 tick 影响"——这正是比红石线快得多的原因。
+    // 并发：用户脚本跑在后台线程池，多个方块可能同时读写，用 ConcurrentHashMap 保证原子安全。
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> BUS_INT = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> BUS_STR = new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Override
+    public void busSend(String channel, int value) {
+        checkInterrupted();
+        if (channel == null || channel.isEmpty()) return;
+        BUS_INT.put(channel, value);
+    }
+
+    @Override
+    public int busReceive(String channel) {
+        checkInterrupted();
+        if (channel == null || channel.isEmpty()) return 0;
+        Integer v = BUS_INT.get(channel);
+        return v == null ? 0 : v;
+    }
+
+    @Override
+    public void busSendString(String channel, String value) {
+        checkInterrupted();
+        if (channel == null || channel.isEmpty()) return;
+        BUS_STR.put(channel, value == null ? "" : value);
+    }
+
+    @Override
+    public String busReceiveString(String channel) {
+        checkInterrupted();
+        if (channel == null || channel.isEmpty()) return "";
+        String v = BUS_STR.get(channel);
+        return v == null ? "" : v;
+    }
+
+    // ===== 第二窗口特效控制（客户端渲染）=====
+    // 用户脚本经独立 ClassLoader 在客户端侧编译执行，可访问 codeblockmod.client 包；
+    // 多人服/纯服务端无渲染窗口，统一 no-op（委托 CodeBlockModClient，内部判空 secondWindowRenderer）。
+
+    @Override
+    public void setLipColor(int r, int g, int b, int a) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.requestLipColor(r, g, b, a);
+    }
+
+    @Override
+    public void clearLipColor() {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.clearLipColor();
+    }
+
+    @Override
+    public void renderSecondWindow() {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.requestRenderUpdate();
+    }
+
+    @Override
+    public void setSecondWindowSource(String source) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowSource(source);
+    }
+
+    // ===== 可配置第二窗口（多窗口 + 自定义大小/位置/全屏/可关闭）=====
+    // 委托 CodeBlockModClient → SecondWindowManager；仅客户端执行有效，多人服/纯服务端 no-op。
+    // 这些调用是纯 GLFW 操作（不触碰世界/红石/网络），故不走 runOnMain，直接在脚本线程调用即可。
+
+    @Override
+    public String createSecondWindow(String id, int width, int height, int x, int y,
+                                     boolean closable, boolean fullscreenCap, boolean resizable) {
+        checkInterrupted();
+        return codeblockmod.client.CodeBlockModClient.createSecondWindow(id, width, height, x, y, closable, fullscreenCap, resizable);
+    }
+
+    @Override
+    public void resizeSecondWindow(String id, int width, int height) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.resizeSecondWindow(id, width, height);
+    }
+
+    @Override
+    public void toggleSecondWindowFullscreen(String id) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.toggleSecondWindowFullscreen(id);
+    }
+
+    @Override
+    public void setSecondWindowColor(String id, float r, float g, float b, float a) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowColor(id, r, g, b, a);
+    }
+
+    @Override
+    public void closeSecondWindow(String id) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.closeSecondWindow(id);
+    }
+
+    @Override
+    public boolean hasSecondWindow(String id) {
+        checkInterrupted();
+        return codeblockmod.client.CodeBlockModClient.hasSecondWindow(id);
+    }
+
+    @Override
+    public void setSecondWindowPresetEnabled(boolean enabled) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowPresetEnabled(enabled);
+    }
 }

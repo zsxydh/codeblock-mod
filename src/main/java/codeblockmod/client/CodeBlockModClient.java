@@ -56,11 +56,34 @@ public class CodeBlockModClient implements ClientModInitializer {
     public static int httpPort = 0;
     private static boolean mcefAvailable = false;
     private static LocalServer server;
+    /** 第二原生窗口渲染器：共享主窗口 OpenGL 上下文，渐进式验证纯色→纹理→唇色。 */
+    private static SecondWindowRenderer secondWindowRenderer;
 
     @Override
     public void onInitializeClient() {
         // 注册 S2C 包：接收服务端回传的远程编译结果
         RenamePacket.registerClientHandlers();
+
+        // 初始化第二原生窗口渲染器（但延迟 Vulkan 检测）
+        secondWindowRenderer = new SecondWindowRenderer();
+
+        // ⚠️ 必须在 Minecraft 初始化后再检测 Vulkan（否则 GLFW 过早初始化会崩溃）
+        // 使用下一个 tick 延迟执行，确保 Minecraft 的 GLFW 已经完成初始化
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (secondWindowRenderer != null && !secondWindowRenderer.isBackendSelected()) {
+                secondWindowRenderer.initBackendSelection();
+            }
+        });
+
+        // 注册渲染循环
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (secondWindowRenderer != null) {
+                secondWindowRenderer.hudRender();
+            }
+            // 每帧驱动所有「可配置第二窗口」（清屏+swap），由用户脚本经 createSecondWindow 创建
+            SecondWindowManager.getInstance().tickAll();
+        });
+
         mcefAvailable = FabricLoader.getInstance().isModLoaded(MCEF_MOD_ID);
         if (mcefAvailable) {
             try {
@@ -430,6 +453,94 @@ public class CodeBlockModClient implements ClientModInitializer {
         } catch (Exception ignored) {
         }
         return Optional.empty();
+    }
+
+    // ===== 第二窗口特效控制：供 Blockly 积木 set_lip_color / render_second_window 调用 =====
+
+    /**
+     * 设置第二窗口的唇色叠加层（文档阶段3）。
+     * 由 Blockly 积木 set_lip_color 生成的代码经本地 HTTP 服务调用，或直接经脚本调用。
+     * 参数取 0~255 的整型 RGBA；a=0 表示关闭叠加。
+     */
+    public static void requestLipColor(int r, int g, int b, int a) {
+        if (secondWindowRenderer != null) {
+            secondWindowRenderer.setLipColor(r, g, b, a);
+        }
+    }
+
+    /** 清除唇色叠加层（恢复纯纹理/背景渲染）。 */
+    public static void clearLipColor() {
+        if (secondWindowRenderer != null) {
+            secondWindowRenderer.clearLipColor();
+        }
+    }
+
+    /**
+     * 请求第二窗口立即重绘（文档：供 Blockly 积木 render_second_window 触发）。
+     * 当前 renderSecondWindow 每帧被 hudRender 调用，此方法预留作未来按需重绘入口。
+     */
+    public static void requestRenderUpdate() {
+        if (secondWindowRenderer != null) {
+            secondWindowRenderer.requestRenderUpdate();
+        }
+    }
+
+    /**
+     * 切换第二窗口显示源："blocks"=方块贴图集, "ui"=背包UI元素, "screenshot"=主画面（占位）。
+     * 下一帧自动重建纹理并显示。
+     */
+    public static void setSecondWindowSource(String source) {
+        if (secondWindowRenderer != null) {
+            secondWindowRenderer.setDisplaySource(source);
+        }
+    }
+
+    // ===== 可配置第二窗口（多窗口 + 自定义大小/位置/全屏/可关闭）=====
+    // 经 SecondWindowManager 管理，区别于上面内置的固定 400x300 单例 secondWindowRenderer。
+    // 创建走 requestCreate（后台线程登记，主线程 tick 代做 GLFW 创建，避免跨线程 FATAL abort）；
+    // 缩放/全屏/改色/关闭也是纯 GLFW 操作，后台线程调用安全（只改数值/不切上下文）。
+
+    /** 创建可配置第二窗口（跨线程安全）。成功返回 id；已存在/非法返回 ""。 */
+    public static String createSecondWindow(String id, int width, int height, int x, int y,
+                                             boolean closable, boolean fullscreenCap, boolean resizable) {
+        return SecondWindowManager.getInstance().requestCreate(id, width, height, x, y, closable, fullscreenCap, resizable);
+    }
+
+    /** 缩放可配置第二窗口。 */
+    public static void resizeSecondWindow(String id, int width, int height) {
+        SecondWindowManager.getInstance().resizeWindow(id, width, height);
+    }
+
+    /** 切换可配置第二窗口全屏/窗口化。 */
+    public static void toggleSecondWindowFullscreen(String id) {
+        SecondWindowManager.getInstance().toggleFullscreen(id);
+    }
+
+    /** 设置可配置第二窗口背景色。 */
+    public static void setSecondWindowColor(String id, float r, float g, float b, float a) {
+        SecondWindowManager.getInstance().setBackgroundColor(id, r, g, b, a);
+    }
+
+    /** 关闭并销毁可配置第二窗口。 */
+    public static void closeSecondWindow(String id) {
+        SecondWindowManager.getInstance().closeWindow(id);
+    }
+
+    /** 查询可配置第二窗口是否存活。 */
+    public static boolean hasSecondWindow(String id) {
+        return SecondWindowManager.getInstance().hasWindow(id);
+    }
+
+    /** 开启/关闭「预设自动识别」（作用于内置单例第二窗口）：按主窗口当前界面自动切 screenshot 并自动对齐尺寸。 */
+    public static void setSecondWindowPresetEnabled(boolean enabled) {
+        if (secondWindowRenderer != null) {
+            secondWindowRenderer.setPresetEnabled(enabled);
+        }
+    }
+
+    /** 退出 MC 时统一清理所有可配置窗口（在 onServerAboutToStop 调用）。 */
+    public static void destroySecondWindows() {
+        SecondWindowManager.getInstance().destroyAll();
     }
 
     /** 读取该方块已保存的 Blockly 积木 XML（编辑器重开时据此还原图形）。 */

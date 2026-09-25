@@ -38,9 +38,15 @@ dependencies {
     implementation "com.googlecode.soundlibs:mp3spi:1.9.5.4"
     implementation "com.googlecode.soundlibs:jlayer:1.0.1.4"
     implementation "com.googlecode.soundlibs:tritonus-share:0.3.7.4"
+    // LWJGL Vulkan 支持（第二窗口 Vulkan 后端渲染）
+    // MC 自带 LWJGL 3.4.1+2（不含 vulkan 模块），需单独引入并打进 mod jar
+    implementation "org.lwjgl:lwjgl-vulkan:3.4.1"
+
     include "com.googlecode.soundlibs:mp3spi:1.9.5.4"
     include "com.googlecode.soundlibs:jlayer:1.0.1.4"
     include "com.googlecode.soundlibs:tritonus-share:0.3.7.4"
+    // LWJGL Vulkan（MC 自带 3.4.1+2 不含 vulkan 模块，需打包进 mod）
+    include "org.lwjgl:lwjgl-vulkan:3.4.1"
 }
 
 processResources {

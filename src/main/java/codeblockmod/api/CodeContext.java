@@ -334,4 +334,97 @@ public interface CodeContext {
      * @param delta     增量（负数即减）
      */
     void addScore(String objective, String player, int delta);
+
+    // ===== 多方块通信总线：代码方块之间极速直传，不经红石、不随 tick、毫秒级到达 =====
+
+    /**
+     * 向指定总线频道发送一个整数。世界中任意代码方块只要用相同频道名调用 busReceive，
+     * 即可在毫秒内拿到这个值——相当于在两块之间架了一座"高速桥梁"，完全不碰红石线、不受游戏 tick 影响。
+     * 频道名随意起（如 "能量"、"linkA"），发送方和接收方约定一致即可；一个频道可被多块同时收（广播）。
+     * @param channel 总线频道名（区分大小写，支持中文）
+     * @param value   要发送的整数
+     */
+    void busSend(String channel, int value);
+
+    /**
+     * 读取指定总线频道上最近一次收到的整数。没有任何方块发过则返回 0。
+     * @param channel 总线频道名（须与发送方一致）
+     */
+    int busReceive(String channel);
+
+    /**
+     * 向指定总线频道发送一段文本（玩家名、消息等都可）。
+     * @param channel 总线频道名
+     * @param value   要发送的字符串
+     */
+    void busSendString(String channel, String value);
+
+    /**
+     * 读取指定总线频道上最近一次收到的文本。没有收到过返回 ""。
+     * @param channel 总线频道名
+     */
+    String busReceiveString(String channel);
+
+    // ===== 第二窗口特效控制（客户端渲染，供 Blockly 积木 set_lip_color / render_second_window 用）=====
+
+    /**
+     * 设置第二原生窗口的唇色叠加层（文档阶段3）。
+     * 由 Blockly 积木 set_lip_color 触发；参数取 0~255 的整型 RGBA，a=0 表示关闭叠加。
+     * 客户端侧委托到 SecondWindowRenderer；多人服/纯服务端执行时为 no-op。
+     */
+    void setLipColor(int r, int g, int b, int a);
+
+    /** 清除第二窗口的唇色叠加层（恢复纯纹理/背景渲染）。 */
+    void clearLipColor();
+
+    /**
+     * 请求第二原生窗口立即重绘（文档：供 Blockly 积木 render_second_window 触发）。
+     * 客户端侧置位 redrawRequested；多人服/纯服务端执行时为 no-op。
+     */
+    void renderSecondWindow();
+
+    /**
+     * 切换第二窗口显示源（文档阶段2：把游戏内元素抠出来显示）。
+     * @param source "blocks"=方块贴图集, "ui"=背包UI元素, "screenshot"=主画面（占位）。
+     *               下一帧自动重建纹理；多人服/纯服务端执行时为 no-op。
+     */
+    void setSecondWindowSource(String source);
+
+    // ===== 可配置第二窗口（区别于内置固定 400x300 单例，支持多窗口 + 自定义大小/位置/全屏/可关闭）=====
+
+    /**
+     * 创建一个【可配置】的第二原生窗口。
+     * 与内置第二窗口（固定 400x300 单例）独立，可创建多个、可设大小/位置/是否可关闭/是否可全屏。
+     * 仅客户端执行有效；多人服/纯服务端执行时为 no-op。
+     * @param id            唯一标识（字母/数字/_/中文，非空；重复 id 返回 ""）
+     * @param width/height  初始像素尺寸（>=32）
+     * @param x/y           屏幕左上角坐标
+     * @param closable      是否允许用户点 × 关闭
+     * @param fullscreenCap 是否允许切全屏（Alt+Enter 或调 toggleSecondWindowFullscreen）
+     * @param resizable     是否允许拖拽改变尺寸（语义标志）
+     * @return 成功返回 id；id 已存在 / 参数非法 / 非客户端返回 ""
+     */
+    String createSecondWindow(String id, int width, int height, int x, int y,
+                              boolean closable, boolean fullscreenCap, boolean resizable);
+
+    /** 改变可配置第二窗口尺寸（立即生效）。id 不存在则 no-op。 */
+    void resizeSecondWindow(String id, int width, int height);
+
+    /** 切换可配置第二窗口全屏 / 窗口化（仅创建时 fullscreenCap=true 才生效）。 */
+    void toggleSecondWindowFullscreen(String id);
+
+    /** 设置可配置第二窗口背景色（RGBA 0~1 浮点；a=0 全透明）。 */
+    void setSecondWindowColor(String id, float r, float g, float b, float a);
+
+    /** 主动关闭并销毁可配置第二窗口（与 × 按钮等效，总是允许）。 */
+    void closeSecondWindow(String id);
+
+    /** 查询某可配置第二窗口是否还活着。 */
+    boolean hasSecondWindow(String id);
+
+    /**
+     * 开启/关闭「预设自动识别」：按主窗口当前界面（暂停DFU/背包ESC/死亡/主界面）自动切到
+     * screenshot 实时抓屏并自动对齐窗口尺寸。作用于【内置单例第二窗口】，多人服/纯服务端执行时为 no-op。
+     */
+    void setSecondWindowPresetEnabled(boolean enabled);
 }

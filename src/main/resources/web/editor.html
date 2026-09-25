@@ -131,6 +131,7 @@
 <div id="wrap">
   <div id="bar">
     <strong>代码方块编辑器</strong>
+    <span style="font-size:11px; color:#888; background:#444; padding:2px 6px; border-radius:3px;">V2.6</span>
     <button id="save">保存并应用</button>
     <button id="compile">编译</button>
     <button id="source">编辑源码</button>
@@ -908,17 +909,6 @@ Blockly.common.defineBlocksWithJsonArray([
     "tooltip": "execute if score <玩家> <目标> <比较符> <数值> run <命令>：用记分板分数做条件判断（若想用字符串数组替代记分板判断，用「名单包含」积木）"
   },
   {
-    "type": "cb_exec_if_array",
-    "message0": "execute 若玩家 %1 在名单 %2 里 则运行 %3",
-    "args0": [
-      { "type": "input_value", "name": "PLAYER", "check": "String" },
-      { "type": "field_input", "name": "KEY", "text": "名单1" },
-      { "type": "input_value", "name": "CMD", "check": "String" }
-    ],
-    "previousStatement": null, "nextStatement": null, "colour": 200,
-    "tooltip": "若指定玩家名在字符串数组（名单）里，则运行命令——用字符串数组做判断，无需记分板"
-  },
-  {
     "type": "cb_array_contains",
     "message0": "名单 %1 包含 %2 ?",
     "args0": [
@@ -949,18 +939,6 @@ Blockly.common.defineBlocksWithJsonArray([
     ],
     "previousStatement": null, "nextStatement": null, "colour": 45,
     "tooltip": "若字符串数组（名单）里不含有指定值，则运行命令——字符串数组做反向判断，替代记分板"
-  },
-  {
-    "type": "cb_exec_for_each_array",
-    "message0": "对名单 %1 中每个元素 存入变量 %2",
-    "args0": [
-      { "type": "field_input", "name": "KEY", "text": "名单1" },
-      { "type": "field_input", "name": "VAR", "text": "元素" }
-    ],
-    "message1": "执行 %1",
-    "args1": [{ "type": "input_statement", "name": "DO" }],
-    "previousStatement": null, "nextStatement": null, "colour": 45,
-    "tooltip": "遍历字符串数组（名单）的每个元素，把当前元素存入指定变量后执行内部积木。可替代记分板选择器批量处理玩家：例如对名单里每个玩家 say hello"
   },
   {
     "type": "cb_value_changed",
@@ -1615,6 +1593,119 @@ Blockly.common.defineBlocksWithJsonArray([
     "tooltip": "停止该代码方块当前正在播放的指定音频文件（文件名须与 playAudio 一致）"
   },
 
+  // ========== 第二窗口特效（唇色叠加 / 纹理 / 重绘）==========
+  {
+    "type": "cb_set_lip_color",
+    "message0": "设唇色 R%1 G%2 B%3 A%4",
+    "args0": [
+      { "type": "input_value", "name": "R", "check": "Number" },
+      { "type": "input_value", "name": "G", "check": "Number" },
+      { "type": "input_value", "name": "B", "check": "Number" },
+      { "type": "input_value", "name": "A", "check": "Number" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "设置第二原生窗口的唇色叠加层（0~255 整型 RGBA，A=0 关闭叠加）。客户端侧生效，多人服 no-op"
+  },
+  {
+    "type": "cb_clear_lip_color",
+    "message0": "清除唇色叠加",
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "清除第二窗口的唇色叠加层（恢复纯纹理/背景渲染）"
+  },
+  {
+    "type": "cb_render_second_window",
+    "message0": "请求重绘第二窗口",
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "请求第二原生窗口立即重绘（当前每帧自动驱动，此积木预留作按需重绘入口）"
+  },
+  {
+    "type": "cb_set_second_window_source",
+    "message0": "第二窗口显示: %1",
+    "args0": [
+      { "type": "input_value", "name": "SRC", "check": "String" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "切换第二窗口显示源：'blocks'=方块贴图集 / 'ui'=背包UI元素 / 'screenshot'=主画面（占位）"
+  },
+  {
+    "type": "cb_set_second_window_preset",
+    "message0": "第二窗口预设识别: %1",
+    "args0": [
+      { "type": "input_value", "name": "ON", "check": "Boolean" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "开启/关闭『预设自动识别』：按主窗口当前界面（暂停DFU/背包ESC/死亡/主界面世界）自动切到截图实时抓屏，并把窗口尺寸自动对齐到界面大小。"
+  },
+  // ========== 可配置第二窗口（多窗口 + 自定义大小/位置/全屏/可关闭）==========
+  {
+    "type": "cb_create_configurable_window",
+    "message0": "创建窗口 %1 宽%2 高%3 x%4 y%5 可关闭%6 可全屏%7 可缩放%8",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": "String" },
+      { "type": "input_value", "name": "W", "check": "Number" },
+      { "type": "input_value", "name": "H", "check": "Number" },
+      { "type": "input_value", "name": "X", "check": "Number" },
+      { "type": "input_value", "name": "Y", "check": "Number" },
+      { "type": "field_dropdown", "name": "CLOSABLE", "options": [["是", "true"], ["否", "false"]] },
+      { "type": "field_dropdown", "name": "FULLSCREEN", "options": [["是", "true"], ["否", "false"]] },
+      { "type": "field_dropdown", "name": "RESIZABLE", "options": [["是", "true"], ["否", "false"]] }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "output": "String",
+    "tooltip": "创建一个可配置的第二原生窗口（独立于内置 400x300 窗口），可设大小/位置/是否可关闭/可全屏/可缩放。返回窗口 id（重复 id 或失败返回 \"\"）。"
+  },
+  {
+    "type": "cb_resize_configurable_window",
+    "message0": "缩放窗口 %1 到 宽%2 高%3",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": "String" },
+      { "type": "input_value", "name": "W", "check": "Number" },
+      { "type": "input_value", "name": "H", "check": "Number" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "改变可配置第二窗口的尺寸（立即生效）。"
+  },
+  {
+    "type": "cb_toggle_configurable_fullscreen",
+    "message0": "切换窗口 %1 全屏/窗口化",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": "String" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "切换可配置第二窗口全屏/窗口化（仅创建时 fullscreenCap=true 才生效）。"
+  },
+  {
+    "type": "cb_set_configurable_window_color",
+    "message0": "设窗口 %1 背景色 R%2 G%3 B%4 A%5",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": "String" },
+      { "type": "input_value", "name": "R", "check": "Number" },
+      { "type": "input_value", "name": "G", "check": "Number" },
+      { "type": "input_value", "name": "B", "check": "Number" },
+      { "type": "input_value", "name": "A", "check": "Number" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "设置可配置第二窗口背景色（0~1 浮点 RGBA，A=0 全透明）。"
+  },
+  {
+    "type": "cb_close_configurable_window",
+    "message0": "关闭窗口 %1",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": "String" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "主动关闭并销毁可配置第二窗口（与 × 按钮等效，总是允许）。"
+  },
+  {
+    "type": "cb_has_configurable_window",
+    "message0": "窗口 %1 存在?",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": "String" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "output": "Boolean",
+    "tooltip": "查询某可配置第二窗口是否还活着（已关闭/未创建返回 false）。"
+  },
   // ========== 命令（命令方块式）==========
   {
     "type": "cb_command",
@@ -1980,12 +2071,6 @@ javaGenerator.forBlock = {
     var cmd = cbStrCode(block, "CMD");
     return 'ctx.executeCommand("execute if score " + ' + p + ' + " " + ' + obj + ' + " ' + op + ' " + String.valueOf((int)(' + v + ')) + " run " + ' + cmd + ');\n';
   },
-  "cb_exec_if_array": function (block) {
-    var key = '"' + (block.getFieldValue("KEY") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
-    var p = cbStrCode(block, "PLAYER");
-    var cmd = cbStrCode(block, "CMD");
-    return 'if (ctx.arrayFind(' + key + ', ' + p + ') >= 0) { ctx.executeCommand(' + cmd + '); }\n';
-  },
   "cb_array_contains": function (block) {
     var key = '"' + (block.getFieldValue("KEY") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
     var v = cbStrCode(block, "VALUE");
@@ -2002,12 +2087,6 @@ javaGenerator.forBlock = {
     var v = cbStrCode(block, "VALUE");
     var cmd = cbStrCode(block, "CMD");
     return 'if (ctx.arrayFind(' + key + ', ' + v + ') < 0) { ctx.executeCommand(' + cmd + '); }\n';
-  },
-  "cb_exec_for_each_array": function (block) {
-    var key = '"' + (block.getFieldValue("KEY") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
-    var varName = block.getFieldValue("VAR") || "元素";
-    var branch = javaGenerator.statementToCode(block, "DO");
-    return 'for (int _i = 0; _i < ctx.arraySize(' + key + '); _i++) { String ' + varName + ' = ctx.arrayGet(' + key + ', _i);\n' + branch + '}\n';
   },
   "cb_value_changed": function (block) {
     var keyRaw = block.getFieldValue("KEY") || "";
@@ -2337,6 +2416,69 @@ javaGenerator.forBlock = {
     return "ctx.stopAudio(\"" + file + "\");\n";
   },
 
+  // ----- 第二窗口特效（唇色叠加 / 重绘）-----
+  "cb_set_lip_color": function (block) {
+    var r = javaGenerator.valueToCode(block, "R", JAVA_ORDER.ATOMIC) || "0";
+    var g = javaGenerator.valueToCode(block, "G", JAVA_ORDER.ATOMIC) || "0";
+    var b = javaGenerator.valueToCode(block, "B", JAVA_ORDER.ATOMIC) || "0";
+    var a = javaGenerator.valueToCode(block, "A", JAVA_ORDER.ATOMIC) || "255";
+    return "ctx.setLipColor((int)(" + r + "), (int)(" + g + "), (int)(" + b + "), (int)(" + a + "));\n";
+  },
+  "cb_clear_lip_color": function (block) {
+    return "ctx.clearLipColor();\n";
+  },
+  "cb_render_second_window": function (block) {
+    return "ctx.renderSecondWindow();\n";
+  },
+  "cb_set_second_window_source": function (block) {
+    var src = javaGenerator.valueToCode(block, "SRC", JAVA_ORDER.ATOMIC) || '"blocks"';
+    return "ctx.setSecondWindowSource(" + src + ");\n";
+  },
+  "cb_set_second_window_preset": function (block) {
+    var on = javaGenerator.valueToCode(block, "ON", JAVA_ORDER.ATOMIC) || "true";
+    return "ctx.setSecondWindowPresetEnabled(" + on + ");\n";
+  },
+
+  // ----- 可配置第二窗口（多窗口 + 自定义大小/位置/全屏/可关闭）-----
+  "cb_create_configurable_window": function (block) {
+    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    var w = javaGenerator.valueToCode(block, "W", JAVA_ORDER.ATOMIC) || "400";
+    var h = javaGenerator.valueToCode(block, "H", JAVA_ORDER.ATOMIC) || "300";
+    var x = javaGenerator.valueToCode(block, "X", JAVA_ORDER.ATOMIC) || "100";
+    var y = javaGenerator.valueToCode(block, "Y", JAVA_ORDER.ATOMIC) || "100";
+    var closable = block.getFieldValue("CLOSABLE") || "true";
+    var full = block.getFieldValue("FULLSCREEN") || "true";
+    var res = block.getFieldValue("RESIZABLE") || "true";
+    return "String " + "cbWin_" + block.id + " = ctx.createSecondWindow(" + id + ", " + w + ", " + h + ", " + x + ", " + y + ", "
+        + closable + ", " + full + ", " + res + ");\n";
+  },
+  "cb_resize_configurable_window": function (block) {
+    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    var w = javaGenerator.valueToCode(block, "W", JAVA_ORDER.ATOMIC) || "400";
+    var h = javaGenerator.valueToCode(block, "H", JAVA_ORDER.ATOMIC) || "300";
+    return "ctx.resizeSecondWindow(" + id + ", " + w + ", " + h + ");\n";
+  },
+  "cb_toggle_configurable_fullscreen": function (block) {
+    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    return "ctx.toggleSecondWindowFullscreen(" + id + ");\n";
+  },
+  "cb_set_configurable_window_color": function (block) {
+    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    var r = javaGenerator.valueToCode(block, "R", JAVA_ORDER.ATOMIC) || "0.0";
+    var g = javaGenerator.valueToCode(block, "G", JAVA_ORDER.ATOMIC) || "0.0";
+    var b = javaGenerator.valueToCode(block, "B", JAVA_ORDER.ATOMIC) || "0.0";
+    var a = javaGenerator.valueToCode(block, "A", JAVA_ORDER.ATOMIC) || "1.0";
+    return "ctx.setSecondWindowColor(" + id + ", " + r + ", " + g + ", " + b + ", " + a + ");\n";
+  },
+  "cb_close_configurable_window": function (block) {
+    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    return "ctx.closeSecondWindow(" + id + ");\n";
+  },
+  "cb_has_configurable_window": function (block) {
+    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    return "ctx.hasSecondWindow(" + id + ")";
+  },
+
   // ----- 命令（命令方块式）-----
   "cb_command": function (block) {
     var cmd = javaGenerator.valueToCode(block, "CMD", JAVA_ORDER.NONE) || '""';
@@ -2482,10 +2624,8 @@ var toolbox = {
       { "kind": "block", "type": "cb_exec_positioned" },
       { "kind": "block", "type": "cb_exec_store_result" },
       { "kind": "block", "type": "cb_exec_if_score" },
-      { "kind": "block", "type": "cb_exec_if_array" },
       { "kind": "block", "type": "cb_exec_if_array_value" },
       { "kind": "block", "type": "cb_exec_unless_array" },
-      { "kind": "block", "type": "cb_exec_for_each_array" },
       { "kind": "block", "type": "cb_array_contains" }
     ]},
     { "kind": "category", "name": "[Var] 变量", "colour": 330, "contents": [
@@ -2612,6 +2752,16 @@ var toolbox = {
       { "kind": "block", "type": "cb_audio_play" },
       { "kind": "block", "type": "cb_audio_stop_all" },
       { "kind": "block", "type": "cb_audio_stop_file" }
+    ]},
+    { "kind": "category", "name": "[Win] 小窗口配置", "colour": 330, "contents": [
+      { "kind": "block", "type": "cb_create_configurable_window" },
+      { "kind": "block", "type": "cb_resize_configurable_window" },
+      { "kind": "block", "type": "cb_toggle_configurable_fullscreen" },
+      { "kind": "block", "type": "cb_set_configurable_window_color" },
+      { "kind": "block", "type": "cb_close_configurable_window" },
+      { "kind": "block", "type": "cb_has_configurable_window" },
+      { "kind": "block", "type": "cb_set_second_window_source" },
+      { "kind": "block", "type": "cb_set_second_window_preset" }
     ]}
   ]
 };
