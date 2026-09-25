@@ -1,3 +1,0 @@
-﻿DEPLOYED: codeblock-mod-26.2.jar 10715803 bytes 09/25/2026 20:03:59
-BACKUPS:
-  codeblock-mod-26.2.bak-20260925-200446.jar

@@ -1,8 +1,0 @@
-﻿Compiled from "GLFWWindowCloseCallbackI.java"
-public interface org.lwjgl.glfw.GLFWWindowCloseCallbackI extends org.lwjgl.system.CallbackI {
-  public static final org.lwjgl.system.Callback$Descriptor DESCRIPTOR;
-  public default org.lwjgl.system.Callback$Descriptor getDescriptor();
-  public default void callback(long, long);
-  public abstract void invoke(long);
-  static {};
-}
