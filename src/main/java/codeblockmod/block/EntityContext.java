@@ -1115,9 +1115,10 @@ public class EntityContext implements CodeContext {
 
     @Override
     public String createSecondWindow(String id, int width, int height, int x, int y,
-                                     boolean closable, boolean fullscreenCap, boolean resizable) {
+                                     boolean closable, boolean fullscreenCap, boolean resizable,
+                                     boolean focusable) {
         checkInterrupted();
-        return codeblockmod.client.CodeBlockModClient.createSecondWindow(id, width, height, x, y, closable, fullscreenCap, resizable);
+        return codeblockmod.client.CodeBlockModClient.createSecondWindow(id, width, height, x, y, closable, fullscreenCap, resizable, focusable);
     }
 
     @Override

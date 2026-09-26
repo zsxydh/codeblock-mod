@@ -500,10 +500,12 @@ public class CodeBlockModClient implements ClientModInitializer {
     // 创建走 requestCreate（后台线程登记，主线程 tick 代做 GLFW 创建，避免跨线程 FATAL abort）；
     // 缩放/全屏/改色/关闭也是纯 GLFW 操作，后台线程调用安全（只改数值/不切上下文）。
 
-    /** 创建可配置第二窗口（跨线程安全）。成功返回 id；已存在/非法返回 ""。 */
+    /** 创建可配置第二窗口（跨线程安全）。成功返回 id；已存在/非法返回 ""。
+     * @param focusable 是否抢焦点（true=前台创建，MC 失去焦点自动暂停；false=后台创建，MC 不掉焦点） */
     public static String createSecondWindow(String id, int width, int height, int x, int y,
-                                             boolean closable, boolean fullscreenCap, boolean resizable) {
-        return SecondWindowManager.getInstance().requestCreate(id, width, height, x, y, closable, fullscreenCap, resizable);
+                                             boolean closable, boolean fullscreenCap, boolean resizable,
+                                             boolean focusable) {
+        return SecondWindowManager.getInstance().requestCreate(id, width, height, x, y, closable, fullscreenCap, resizable, focusable);
     }
 
     /** 缩放可配置第二窗口。 */

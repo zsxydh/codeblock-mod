@@ -1639,7 +1639,7 @@ Blockly.common.defineBlocksWithJsonArray([
   // ========== 可配置第二窗口（多窗口 + 自定义大小/位置/全屏/可关闭）==========
   {
     "type": "cb_create_configurable_window",
-    "message0": "创建窗口 %1 宽%2 高%3 x%4 y%5 可关闭%6 可全屏%7 可缩放%8",
+    "message0": "创建窗口 %1 宽%2 高%3 x%4 y%5 可关闭%6 可全屏%7 可缩放%8 抢焦点%9",
     "args0": [
       { "type": "input_value", "name": "ID", "check": "String" },
       { "type": "input_value", "name": "W", "check": "Number" },
@@ -1648,11 +1648,11 @@ Blockly.common.defineBlocksWithJsonArray([
       { "type": "input_value", "name": "Y", "check": "Number" },
       { "type": "field_dropdown", "name": "CLOSABLE", "options": [["是", "true"], ["否", "false"]] },
       { "type": "field_dropdown", "name": "FULLSCREEN", "options": [["是", "true"], ["否", "false"]] },
-      { "type": "field_dropdown", "name": "RESIZABLE", "options": [["是", "true"], ["否", "false"]] }
+      { "type": "field_dropdown", "name": "RESIZABLE", "options": [["是", "true"], ["否", "false"]] },
+      { "type": "field_dropdown", "name": "FOCUSABLE", "options": [["前台", "true"], ["后台", "false"]] }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "output": "String",
-    "tooltip": "创建一个可配置的第二原生窗口（独立于内置 400x300 窗口），可设大小/位置/是否可关闭/可全屏/可缩放。返回窗口 id（重复 id 或失败返回 \"\"）。"
+    "tooltip": "创建一个可配置的第二原生窗口。前台=抢焦点（MC 暂停），后台=不抢焦点（MC 继续运行）。可多窗口并存，id 须唯一。"
   },
   {
     "type": "cb_resize_configurable_window",
@@ -2449,8 +2449,9 @@ javaGenerator.forBlock = {
     var closable = block.getFieldValue("CLOSABLE") || "true";
     var full = block.getFieldValue("FULLSCREEN") || "true";
     var res = block.getFieldValue("RESIZABLE") || "true";
+    var focusable = block.getFieldValue("FOCUSABLE") || "false";
     return "ctx.createSecondWindow(" + id + ", " + w + ", " + h + ", " + x + ", " + y + ", "
-        + closable + ", " + full + ", " + res + ");\n";
+        + closable + ", " + full + ", " + res + ", " + focusable + ");\n";
   },
   "cb_resize_configurable_window": function (block) {
     var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';

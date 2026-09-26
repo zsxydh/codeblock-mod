@@ -34,6 +34,7 @@ public class SecondWindowManager {
         public boolean closable;    // 允许 × 关闭
         public boolean fullscreenCap; // 允许 Alt+Enter 全屏
         public boolean resizable;    // 允许拖拽改变尺寸
+        public boolean focusable;    // 创建后是否抢焦点（false=后台创建，MC 不掉焦点）
         public float r, g, b, a;     // 清屏背景色
         public boolean created = false;
         public boolean destroyed = false;
@@ -41,10 +42,12 @@ public class SecondWindowManager {
 
         ConfigurableWindow(String id, int width, int height, int x, int y,
                            boolean closable, boolean fullscreenCap, boolean resizable,
+                           boolean focusable,
                            float r, float g, float b, float a) {
             this.id = id;
             this.width = width; this.height = height; this.x = x; this.y = y;
             this.closable = closable; this.fullscreenCap = fullscreenCap; this.resizable = resizable;
+            this.focusable = focusable;
             this.r = r; this.g = g; this.b = b; this.a = a;
         }
 
@@ -93,6 +96,11 @@ public class SecondWindowManager {
                 // 若 resizable=false，限制窗口尺寸=初始值（用 framebuffer 回调 + 固定 size 较麻烦，简化：resizable 仅作为语义标志）
 
                 GLFW.glfwShowWindow(handle);
+
+                // 抢焦点（前台创建）：focusable=true 时请求窗口焦点，MC 主窗口会失去焦点 → 自动暂停
+                if (focusable) {
+                    GLFW.glfwFocusWindow(handle);
+                }
 
                 // 切回原上下文
                 if (prevCtx != 0L) {
@@ -191,15 +199,17 @@ public class SecondWindowManager {
      * @param closable 是否允许用户点 × 关闭
      * @param fullscreenCap 是否允许 Alt+Enter 全屏
      * @param resizable 是否允许拖拽改变尺寸（语义标志；GLFW 尺寸回调始终生效，resizable=false 时 resize() 仍可调）
+     * @param focusable 是否抢焦点（true=前台创建，MC 失去焦点自动暂停；false=后台创建，MC 不掉焦点）
      * @return 成功返回 id；id 已存在或参数非法返回 ""
      */
     public String createWindow(String id, int width, int height, int x, int y,
-                               boolean closable, boolean fullscreenCap, boolean resizable) {
+                               boolean closable, boolean fullscreenCap, boolean resizable,
+                               boolean focusable) {
         if (id == null || id.isEmpty() || windows.containsKey(id)) {
             return "";
         }
         int w = Math.max(32, width), h = Math.max(32, height);
-        ConfigurableWindow cw = new ConfigurableWindow(id, w, h, x, y, closable, fullscreenCap, resizable,
+        ConfigurableWindow cw = new ConfigurableWindow(id, w, h, x, y, closable, fullscreenCap, resizable, focusable,
                 0.1f, 0.12f, 0.16f, 1.0f);
         windows.put(id, cw);
         if (!cw.create()) {
@@ -208,7 +218,7 @@ public class SecondWindowManager {
         }
         System.out.println("[CodeBlockMod] 可配置窗口已创建: " + id + " " + w + "x" + h
                 + " @" + x + "," + y + " closable=" + closable + " fullscreen=" + fullscreenCap
-                + " resizable=" + resizable);
+                + " resizable=" + resizable + " focusable=" + focusable);
         return id;
     }
 
@@ -216,18 +226,20 @@ public class SecondWindowManager {
      * 跨线程安全创建窗口：登记到 map（created=false，不执行 GLFW），
      * 由主渲染线程 tickAll 代做实际创建。
      * 脚本在后台线程调用此方法，避免 GLFW 跨线程 FATAL abort。
+     * @param focusable 是否抢焦点（true=前台，false=后台）
      * @return 成功返回 id；id 已存在返回已有句柄；参数非法返回 ""
      */
     public String requestCreate(String id, int width, int height, int x, int y,
-                                boolean closable, boolean fullscreenCap, boolean resizable) {
+                                boolean closable, boolean fullscreenCap, boolean resizable,
+                                boolean focusable) {
         if (id == null || id.isEmpty()) return "";
         if (windows.containsKey(id)) return id;
         int w = Math.max(32, width), h = Math.max(32, height);
-        ConfigurableWindow cw = new ConfigurableWindow(id, w, h, x, y, closable, fullscreenCap, resizable,
+        ConfigurableWindow cw = new ConfigurableWindow(id, w, h, x, y, closable, fullscreenCap, resizable, focusable,
                 0.1f, 0.12f, 0.16f, 1.0f);
         // 登记但 created=false → tickAll 会在主线程代做 create()
         windows.put(id, cw);
-        System.out.println("[CodeBlockMod] 可配置窗口已登记（等待主线程创建）: " + id + " " + w + "x" + h);
+        System.out.println("[CodeBlockMod] 可配置窗口已登记（等待主线程创建）: " + id + " " + w + "x" + h + " focusable=" + focusable);
         return id;
     }
 

@@ -402,10 +402,12 @@ public interface CodeContext {
      * @param closable      是否允许用户点 × 关闭
      * @param fullscreenCap 是否允许切全屏（Alt+Enter 或调 toggleSecondWindowFullscreen）
      * @param resizable     是否允许拖拽改变尺寸（语义标志）
+     * @param focusable     是否抢焦点（true=前台创建，MC 失去焦点自动暂停；false=后台创建，MC 不掉焦点）
      * @return 成功返回 id；id 已存在 / 参数非法 / 非客户端返回 ""
      */
     String createSecondWindow(String id, int width, int height, int x, int y,
-                              boolean closable, boolean fullscreenCap, boolean resizable);
+                              boolean closable, boolean fullscreenCap, boolean resizable,
+                              boolean focusable);
 
     /** 改变可配置第二窗口尺寸（立即生效）。id 不存在则 no-op。 */
     void resizeSecondWindow(String id, int width, int height);
