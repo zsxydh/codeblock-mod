@@ -2975,7 +2975,6 @@ function blockToCommand(b) {
 function save() {
   var id = currentId();
   if (!id) { setStatus("缺少方块 ID，无法保存", true); return; }
-  saveCmdConfig();
   var code = javaGenerator.workspaceToCode(ws);
   var imports = collectImports();
   var importLines = imports.map(function (l) { return "import " + l + ";"; }).join("\n");
