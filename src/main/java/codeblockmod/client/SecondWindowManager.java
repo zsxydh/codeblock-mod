@@ -574,9 +574,11 @@ public class SecondWindowManager {
                     GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
                 }
             } else if (captureThisFrame) {
-                int w = Math.max(16, width), h = Math.max(16, height);
-                byte[] px = captureScreenPixels(w, h);
-                if (px != null) {
+                // V3.28：抓全帧（主画面尺寸），CPU 只做格式转换，缩放交给绘制端 GL_LINEAR 硬件完成
+                int[] srcSize = new int[2];
+                byte[] px = captureScreenPixelsFull(srcSize);
+                int w = srcSize[0], h = srcSize[1];
+                if (px != null && w > 0 && h > 0) {
                     ByteBuffer buf = ByteBuffer.allocateDirect(px.length).order(ByteOrder.nativeOrder());
                     buf.put(px);
                     buf.flip();
@@ -708,10 +710,13 @@ public class SecondWindowManager {
         /** 帧中抓取节流计数（每 screenInterval 帧入队一次）。 */
         private int hudQueueCounter = 0;
 
-        /** 抓主窗口画面（含 GUI 层）缩放到 w×h 的 RGBA 字节。自含上下文切换：切主上下文抓像素，抓完切回本窗口。
+        /** 抓主窗口画面（含 GUI 层）全帧 RGBA 字节（V3.28：不再 CPU 缩放，上传全帧纹理，
+         *  绘制端 GL_LINEAR 硬件缩放铺满——砍掉每次抓屏 12 万像素的 CPU 最近邻采样循环；
+         *  拉伸视觉效果与旧版一致且更平滑）。自含上下文切换：切主上下文抓像素，抓完切回本窗口。
+         *  sizeOut[0]/[1] 返回宽高（主画面尺寸，随窗口 resize 变化）。
          *  26.2 API：Minecraft.gameRenderer（public 字段）→ GameRenderer.mainRenderTarget() →
          *  Screenshot.takeScreenshot(RT, Consumer<NativeImage>)（int 参版是缩放级别不是宽高，勿用）。 */
-        private byte[] captureScreenPixels(int w, int h) {
+        private byte[] captureScreenPixelsFull(int[] sizeOut) {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
             com.mojang.blaze3d.pipeline.RenderTarget mainRT =
                     (mc != null && mc.gameRenderer != null) ? mc.gameRenderer.mainRenderTarget() : null;
@@ -723,23 +728,17 @@ public class SecondWindowManager {
                 net.minecraft.client.Screenshot.takeScreenshot(mainRT, (img) -> {
                     try {
                         int iw = img.getWidth(), ih = img.getHeight();
-                        int[] pix = img.getPixels();   // packed int[]：每 int=1 像素，长度=宽×高
-                        // ⚠️ 像素索引用像素单位（stride=宽），不能用 format().components()=4 当 pitch（索引放大 4 倍，只有顶部 25% 不越界，dump 实证）
-                        int stride = iw;
-                        byte[] out = new byte[w * h * 4];
-                        for (int y = 0; y < h; y++) {
-                            for (int x = 0; x < w; x++) {
-                                int sx = x * iw / w, sy = y * ih / h;
-                                int si = sy * stride + sx;   // packed 像素索引
-                                // 越界保护：si 必须 < pix.length（>= 会读到 length 位置，越界）
-                                int argb = (si >= 0 && si < pix.length) ? pix[si] : 0;
-                                int o = (y * w + x) * 4;
-                                out[o]     = (byte) ((argb >>> 16) & 0xFF);
-                                out[o + 1] = (byte) ((argb >>> 8) & 0xFF);
-                                out[o + 2] = (byte) (argb & 0xFF);
-                                out[o + 3] = (byte) 0xFF;   // 主画面不透明
-                            }
+                        int[] pix = img.getPixels();   // packed int[]：每 int=1 像素，长度=宽×高（像素单位索引，dump 实证）
+                        byte[] out = new byte[pix.length * 4];
+                        for (int i = 0; i < pix.length; i++) {
+                            int argb = pix[i];
+                            int o = i * 4;
+                            out[o]     = (byte) ((argb >>> 16) & 0xFF);
+                            out[o + 1] = (byte) ((argb >>> 8) & 0xFF);
+                            out[o + 2] = (byte) (argb & 0xFF);
+                            out[o + 3] = (byte) 0xFF;   // 主画面不透明
                         }
+                        sizeOut[0] = iw; sizeOut[1] = ih;
                         result.set(out);
                     } finally {
                         try { img.close(); } catch (Exception ignored) {}
