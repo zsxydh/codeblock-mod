@@ -1,0 +1,34 @@
+package codeblockmod.mixin;
+
+import codeblockmod.client.HudLayerRenderer;
+import net.minecraft.client.gui.render.GuiRenderer;
+import net.minecraft.client.renderer.GameRenderer;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+/**
+ * HUD 层渲染目标精确重定向（V3.25，替代 GameRendererMixin 的全局 mainRenderTarget() 劫持）。
+ *
+ * 背景：V3.21-V3.24 全局劫持 GameRenderer.mainRenderTarget()——redirect 置位期间【任何】调用方
+ * 都拿到我们的离屏 RT，包括模组直画内容（Xaero waypoint 文字"D/此前死亡地点/357.1m"等
+ * 绕过录制层、渲染阶段直画主画面的东西）——它们被误引进 HUD 特写小窗口（树诊断 text=3
+ * 只有数量数字、死亡文字却显示=直画旁路实锤）。
+ *
+ * 修复：只重定向 GuiRenderer.draw() 内部的目标获取（vanilla GUI 渲染唯一入口），
+ * 模组直画拿到的恢复为真主画面 → 不再混入 HUD 特写。
+ * 标志仍由 HudLayerRenderer.captureFrame 的 try/finally 管理（我们自己 render() 期间置位，
+ * 游戏自己的 guiRenderer.draw() 跑的时候标志必已清空，不受影响）。
+ */
+@Mixin(GuiRenderer.class)
+abstract class GuiRendererMixin {
+
+    @Redirect(method = "draw",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/GameRenderer;mainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;"))
+    private RenderTarget codeblockmod$redirectHudDrawTarget(GameRenderer gameRenderer) {
+        RenderTarget redirected = HudLayerRenderer.redirectTarget();
+        return redirected != null ? redirected : gameRenderer.mainRenderTarget();
+    }
+}

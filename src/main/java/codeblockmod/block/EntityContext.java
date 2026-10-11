@@ -1140,6 +1140,30 @@ public class EntityContext implements CodeContext {
     }
 
     @Override
+    public void setSecondWindowText(String id, String text) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowText(id, text);
+    }
+
+    @Override
+    public void setSecondWindowTextEx(String id, String text, int fontSize, int anchorX, int anchorY, int baseColor, int posX, int posY) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowTextEx(id, text, fontSize, anchorX, anchorY, baseColor, posX, posY);
+    }
+
+    @Override
+    public void setSecondWindowTextPos(String id, int posX, int posY) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowTextPos(id, posX, posY);
+    }
+
+    @Override
+    public void setSecondWindowTitle(String id, String title) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowTitle(id, title);
+    }
+
+    @Override
     public void closeSecondWindow(String id) {
         checkInterrupted();
         codeblockmod.client.CodeBlockModClient.closeSecondWindow(id);
@@ -1149,6 +1173,72 @@ public class EntityContext implements CodeContext {
     public boolean hasSecondWindow(String id) {
         checkInterrupted();
         return codeblockmod.client.CodeBlockModClient.hasSecondWindow(id);
+    }
+
+    @Override
+    public void clearSecondWindow(String id) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.clearSecondWindow(id);
+    }
+
+    @Override
+    public void moveSecondWindow(String id, int x, int y) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.moveSecondWindow(id, x, y);
+    }
+
+    @Override
+    public void setSuppressMainRender(boolean suppress) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSuppressMainRender(suppress);
+    }
+
+    @Override
+    public boolean isSuppressMainRender() {
+        checkInterrupted();
+        return codeblockmod.client.CodeBlockModClient.isSuppressMainRender();
+    }
+
+    @Override
+    public void setSuppressWindow(String id, boolean suppress) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSuppressWindow(id, suppress);
+    }
+
+    @Override
+    public boolean isWindowSuppressed(String id) {
+        checkInterrupted();
+        return codeblockmod.client.CodeBlockModClient.isWindowSuppressed(id);
+    }
+
+    @Override
+    public String getF3Text() {
+        checkInterrupted();
+        return codeblockmod.client.CodeBlockModClient.getF3Text();
+    }
+
+    @Override
+    public boolean hasF3Content() {
+        checkInterrupted();
+        return codeblockmod.client.CodeBlockModClient.hasF3Content();
+    }
+
+    @Override
+    public void setF3MainSuppressed(boolean suppressed) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setF3MainSuppressed(suppressed);
+    }
+
+    @Override
+    public void setSecondWindowSource(String id, String source) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowSource(id, source);
+    }
+
+    @Override
+    public void setSecondWindowSource(String id, String source, int frameInterval) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowSource(id, source, frameInterval);
     }
 
     @Override

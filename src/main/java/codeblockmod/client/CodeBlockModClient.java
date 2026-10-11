@@ -508,6 +508,26 @@ public class CodeBlockModClient implements ClientModInitializer {
         return SecondWindowManager.getInstance().requestCreate(id, width, height, x, y, closable, fullscreenCap, resizable, focusable);
     }
 
+    /** 设置可配置第二窗口内显示的文字（支持 § 颜色码）。 */
+    public static void setSecondWindowText(String id, String text) {
+        SecondWindowManager.getInstance().setWindowText(id, text);
+    }
+
+    /** 完整设置文字：文字 + 大小(px) + 九宫格位置(0左/上 1中 2右/下) + 基础色(0xAARRGGBB) + 数字坐标位置(posX/posY, -1=跟随九宫格)。 */
+    public static void setSecondWindowTextEx(String id, String text, int fontSize, int anchorX, int anchorY, int baseColor, int posX, int posY) {
+        SecondWindowManager.getInstance().setWindowTextEx(id, text, fontSize, anchorX, anchorY, baseColor, posX, posY);
+    }
+
+    /** 只改文字位置（px/py 像素坐标，-1=跟随九宫格）。 */
+    public static void setSecondWindowTextPos(String id, int posX, int posY) {
+        SecondWindowManager.getInstance().setWindowTextPos(id, posX, posY);
+    }
+
+    /** 修改可配置第二窗口的标题栏文字（去 § 码后显示）。 */
+    public static void setSecondWindowTitle(String id, String title) {
+        SecondWindowManager.getInstance().setWindowTitle(id, title);
+    }
+
     /** 缩放可配置第二窗口。 */
     public static void resizeSecondWindow(String id, int width, int height) {
         SecondWindowManager.getInstance().resizeWindow(id, width, height);
@@ -531,6 +551,62 @@ public class CodeBlockModClient implements ClientModInitializer {
     /** 查询可配置第二窗口是否存活。 */
     public static boolean hasSecondWindow(String id) {
         return SecondWindowManager.getInstance().hasWindow(id);
+    }
+
+    /** 清屏：清掉可配置第二窗口内的文字与画面镜像，恢复纯背景色（窗口不关闭）。 */
+    public static void clearSecondWindow(String id) {
+        SecondWindowManager.getInstance().clearWindow(id);
+    }
+
+    /** 移动可配置第二窗口到屏幕坐标 (x,y)。比关闭+重建轻量（不重建 GL 上下文/纹理）。 */
+    public static void moveSecondWindow(String id, int x, int y) {
+        SecondWindowManager.getInstance().moveWindow(id, x, y);
+    }
+
+    /** 主窗口黑屏开关（true=黑屏跳过渲染，false=正常）。游戏逻辑始终继续运行。 */
+    public static void setSuppressMainRender(boolean suppress) {
+        RenderRedirect.setSuppressMainRender(suppress);
+    }
+
+    /** 查询主窗口是否黑屏。 */
+    public static boolean isSuppressMainRender() {
+        return RenderRedirect.isSuppressMainRender();
+    }
+
+    /** 小窗口黑屏开关（true=黑屏跳过内容渲染，false=正常）。 */
+    public static void setSuppressWindow(String id, boolean suppress) {
+        RenderRedirect.setSuppressWindow(id, suppress);
+    }
+
+    /** 查询某小窗口是否黑屏。 */
+    public static boolean isWindowSuppressed(String id) {
+        return RenderRedirect.isWindowSuppressed(id);
+    }
+
+    /** 获取当前 F3 文本（左列+右列合并，\n 分隔）。F3 未开返回空字符串。 */
+    public static String getF3Text() {
+        return F3TextCapture.getF3Text();
+    }
+
+    /** 查询 F3 是否已显示（有内容）。 */
+    public static boolean hasF3Content() {
+        return F3TextCapture.hasF3Content();
+    }
+
+    /** 主窗口 F3 抑制：true=小窗口镜像 F3 时主窗口不画 F3 文字；false=恢复主窗口 F3。 */
+    public static void setF3MainSuppressed(boolean suppressed) {
+        F3TextCapture.setMainF3Suppressed(suppressed);
+    }
+
+    /** 设置可配置第二窗口显示源+抓帧间隔：""=纯背景+文字；"screen"=实时镜像主画面（任意界面含模组GUI都会复刻）。
+     *  frameInterval=每多少帧抓一次（1=每帧最流畅，10=默认，越大越省），<=0 用默认 10。 */
+    public static void setSecondWindowSource(String id, String source, int frameInterval) {
+        SecondWindowManager.getInstance().setWindowSource(id, source, frameInterval);
+    }
+
+    /** 旧版兼容：设置显示源，用默认 10 帧间隔。 */
+    public static void setSecondWindowSource(String id, String source) {
+        SecondWindowManager.getInstance().setWindowSource(id, source);
     }
 
     /** 开启/关闭「预设自动识别」（作用于内置单例第二窗口）：按主窗口当前界面自动切 screenshot 并自动对齐尺寸。 */

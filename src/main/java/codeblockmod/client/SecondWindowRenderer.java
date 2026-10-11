@@ -114,6 +114,12 @@ public class SecondWindowRenderer {
     // 默认禁用 Vulkan 后端，只走 OpenGL 特效叠加；要重试可 -Dcodeblock.vulkan=true。
     private static final boolean VULKAN_ENABLED = Boolean.getBoolean("codeblock.vulkan");
 
+    // 内置固定 400x300 测试窗口【默认不再随游戏自启】（2026-10-06 用户要求：
+    // 那个随启动出现、无法关闭的测试窗口太碍事）。主画面镜像/截图功能已迁移到
+    // 可配置窗口（SecondWindowManager，ctx.setSecondWindowSource(id, "screen")）。
+    // 想找回老测试窗口时给 JVM 加 -Dcodeblock.secondwindow=true。
+    private static final boolean SECOND_WINDOW_AUTOSTART = Boolean.getBoolean("codeblock.secondwindow");
+
     // Shader source - 阶段2纹理采样 + 阶段3唇色 RGBA 叠加
     private static final String VERTEX_SHADER =
             "layout(location = 0) in vec2 aPos;\n" +
@@ -178,6 +184,12 @@ public class SecondWindowRenderer {
     }
 
     public void hudRender() {
+        // 内置测试窗口默认禁用（-Dcodeblock.secondwindow=true 才自启）。
+        // 禁用时本渲染器完全短路：不创建窗口、不做任何 GLFW/GL 调用。
+        if (!SECOND_WINDOW_AUTOSTART) {
+            return;
+        }
+
         // Vulkan 后端已就绪 → 走 Vulkan
         if (vulkanRenderer != null && vulkanRenderer.isReady()) {
             vulkanRenderer.hudRender();

@@ -418,11 +418,91 @@ public interface CodeContext {
     /** 设置可配置第二窗口背景色（RGBA 0~1 浮点；a=0 全透明）。 */
     void setSecondWindowColor(String id, float r, float g, float b, float a);
 
+    /** 设置可配置第二窗口内显示的文字。支持 Minecraft § 颜色码（§c红 §a绿 §b青 §7灰 §l粗体 §r重置 等），换行用 \n。 */
+    void setSecondWindowText(String id, String text);
+
+    /** 完整设置文字：text + 大小(像素高) + 九宫格位置(0=左/上 1=中 2=右/下) + 基础色(0xAARRGGBB，§码仍可覆盖) + 数字坐标位置(posX/posY, -1=跟随九宫格)。 */
+    void setSecondWindowTextEx(String id, String text, int fontSize, int anchorX, int anchorY, int baseColor, int posX, int posY);
+
+    /** 只改文字位置（px/py 像素坐标，-1 表示跟随九宫格 anchor）。 */
+    void setSecondWindowTextPos(String id, int posX, int posY);
+
+    /** 修改可配置第二窗口的标题栏文字（§码会被去掉，纯文本显示）。 */
+    void setSecondWindowTitle(String id, String title);
+
     /** 主动关闭并销毁可配置第二窗口（与 × 按钮等效，总是允许）。 */
     void closeSecondWindow(String id);
 
     /** 查询某可配置第二窗口是否还活着。 */
     boolean hasSecondWindow(String id);
+
+    /**
+     * 清屏：清掉可配置第二窗口内显示的所有内容（文字 + 画面镜像），恢复纯背景色。
+     * 窗口本身不关闭（区别于 closeSecondWindow）。id 不存在则 no-op。
+     */
+    void clearSecondWindow(String id);
+
+    /**
+     * 移动可配置第二窗口到屏幕坐标 (x,y)。
+     * 比关闭+重建轻量得多（不重建 GL 上下文/纹理/shader），适合反复改位置的动效。
+     * 跨线程安全：主线程代做 glfwSetWindowPos。id 不存在则 no-op。
+     */
+    void moveSecondWindow(String id, int x, int y);
+
+    /**
+     * 主窗口黑屏开关（渲染重定向阶段 A）。
+     * @param suppress true=主窗口黑屏（跳过 GameRenderer.render 主体，游戏逻辑继续运行）；
+     *                 false=正常渲染（原版行为）
+     * 用途：配合「复刻主画面」积木，主窗口黑屏后用小窗口显示画面。
+     */
+    void setSuppressMainRender(boolean suppress);
+
+    /** 查询主窗口是否处于黑屏模式。 */
+    boolean isSuppressMainRender();
+
+    /**
+     * 小窗口黑屏开关（与主窗口黑屏独立，可单独黑屏某个小窗口）。
+     * @param id       窗口编号（仅对小窗口有效）
+     * @param suppress true=黑屏（跳过内容渲染，只清背景色）；false=正常渲染
+     */
+    void setSuppressWindow(String id, boolean suppress);
+
+    /** 查询某小窗口是否处于黑屏模式。 */
+    boolean isWindowSuppressed(String id);
+
+    /**
+     * 获取当前 F3 调试文本（左列+右列合并，\n 分隔）。F3 未开返回空字符串。
+     * 用于在独立小窗口显示 F3 文字（配合 setSecondWindowText）。
+     */
+    String getF3Text();
+
+    /** 查询 F3 是否已显示（有内容）。 */
+    boolean hasF3Content();
+
+    /**
+     * 主窗口 F3 抑制开关。
+     * @param suppressed true=小窗口镜像 F3 时，主窗口不再绘制 F3 文字（F3 完整迁移到小窗口）；
+     *                    false=恢复主窗口 F3 正常显示
+     */
+    void setF3MainSuppressed(boolean suppressed);
+
+    /**
+     * 设置可配置第二窗口的显示源（与单参版本不同：作用于脚本创建的可配置窗口，非内置单例）。
+     * @param id     窗口编号
+     * @param source ""=纯背景+文字（默认）；"screen"=实时镜像主窗口画面——
+     *               任意界面都会被复刻到该窗口：背包/暂停/死亡/标题界面、以及任何模组的界面。
+     *               机制：当前显示什么界面由 mc.gui.screen() 这一个变量决定，任何界面（含模组的）
+     *               都画在主画面上，因此镜像主画面=复刻任意界面。每 10 帧刷新一次。
+     */
+    void setSecondWindowSource(String id, String source);
+
+    /**
+     * 设置可配置第二窗口的显示源 + 抓帧间隔（按 GPU/CPU 性能自调流畅度）。
+     * @param id            窗口编号
+     * @param source        ""=纯背景+文字；"screen"=实时镜像主画面（任意界面含模组GUI都会复刻）
+     * @param frameInterval 每多少帧抓一次主画面：1=每帧最流畅最贵，10=默认，越大越省 CPU/GPU；<=0 用默认 10
+     */
+    void setSecondWindowSource(String id, String source, int frameInterval);
 
     /**
      * 开启/关闭「预设自动识别」：按主窗口当前界面（暂停DFU/背包ESC/死亡/主界面）自动切到

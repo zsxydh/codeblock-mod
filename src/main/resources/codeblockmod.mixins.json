@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "codeblockmod.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MinecraftRenderMixin",
+    "DebugScreenOverlayMixin",
+    "GuiExtractMixin",
+    "GuiRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

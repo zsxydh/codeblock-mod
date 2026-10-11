@@ -131,7 +131,6 @@
 <div id="wrap">
   <div id="bar">
     <strong>代码方块编辑器</strong>
-    <span style="font-size:11px; color:#888; background:#444; padding:2px 6px; border-radius:3px;">V2.6</span>
     <button id="save">保存并应用</button>
     <button id="compile">编译</button>
     <button id="source">编辑源码</button>
@@ -144,23 +143,16 @@
   <div id="renameBox" style="display:none; padding:6px 10px; background:#1b1b1b; border-bottom:1px solid #444; font-size:13px; color:#ddd;">
     改名（代码文件将变为 CB_&lt;名字&gt;.java）：<input id="renameInput" style="background:#0d0d0d;color:#d4d4d4;border:1px solid #444;border-radius:4px;padding:3px 8px;width:160px;" /> <button id="renameBtn">改名</button> <span id="renameMsg"></span>
   </div>
-  <div id="cmdBox" style="padding:6px 10px; background:#1b1b1b; border-bottom:1px solid #444; font-size:13px; color:#ddd;">
-    ⚡命令：<input id="cmdInput" type="text" style="background:#0d0d0d;color:#d4d4d4;border:1px solid #444;border-radius:4px;padding:3px 8px;width:280px;" placeholder="say Hello / give @s diamond 1" />
-    <select id="cmdMode" style="background:#0d0d0d;color:#d4d4d4;border:1px solid #444;border-radius:4px;padding:3px;">
-      <option value="0">脉冲（上升沿执行一次）</option>
-      <option value="1">重复（每tick执行）</option>
-    </select>
-    <label style="cursor:pointer;"><input id="cmdAuto" type="checkbox" style="vertical-align:middle;" /> 始终激活</label>
-    <span id="cmdMsg" style="color:#6c6;"></span>
-    <button id="cmdGenBtn" style="background:#0d0d0d;color:#4fc3f7;border:1px solid #444;border-radius:4px;padding:3px 8px;cursor:pointer;">🔧 生成命令</button>
-  </div>
   <div id="blockly"></div>
-  <div id="status">就绪</div> <span style="font-size:10px;color:#888;float:right">v2.5</span>
+  <div id="status">就绪</div> <span style="font-size:10px;color:#888;float:right">V3.3</span>
   <div id="console">
     <div class="head"><span>编译输出</span><button id="consoleClose">关闭</button></div>
     <pre id="consoleText"></pre>
   </div>
 </div>
+
+<!-- 隐藏的原生取色器：点击积木色块时调起 -->
+<input type="color" id="cbNativeColorPicker" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;border:0;padding:0;" />
 
 <!-- 源码编辑弹窗 -->
 <div id="sourceOverlay">
@@ -171,7 +163,7 @@
 </div>
 
 <!-- IME 提示 -->
-<div id="imeHint">💡 这是系统浏览器窗口：输入法 / Ctrl+C·V·X / Delete / 右键菜单均原生可用。保存后 MC 约 1 秒自动生效。</div>
+<div id="imeHint">已在系统浏览器窗口打开编辑器</div>
 
 <script>
 console.log("[CodeBlock Editor v2.5] 变量作用域修复+过程可选参数+缓存清除");
@@ -1639,9 +1631,10 @@ Blockly.common.defineBlocksWithJsonArray([
   // ========== 可配置第二窗口（多窗口 + 自定义大小/位置/全屏/可关闭）==========
   {
     "type": "cb_create_configurable_window",
-    "message0": "创建窗口 %1 宽%2 高%3 x%4 y%5 可关闭%6 可全屏%7 可缩放%8 抢焦点%9",
+    "message0": "定义窗口 编号%1 窗口名%2 宽%3 高%4 x%5 y%6 可关闭%7 可全屏%8 可缩放%9 抢焦点%10",
     "args0": [
-      { "type": "input_value", "name": "ID", "check": "String" },
+      { "type": "input_value", "name": "NUM", "check": null },
+      { "type": "input_value", "name": "ID", "check": null },
       { "type": "input_value", "name": "W", "check": "Number" },
       { "type": "input_value", "name": "H", "check": "Number" },
       { "type": "input_value", "name": "X", "check": "Number" },
@@ -1652,59 +1645,214 @@ Blockly.common.defineBlocksWithJsonArray([
       { "type": "field_dropdown", "name": "FOCUSABLE", "options": [["前台", "true"], ["后台", "false"]] }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "创建一个可配置的第二原生窗口。前台=抢焦点（MC 暂停），后台=不抢焦点（MC 继续运行）。可多窗口并存，id 须唯一。"
+    "tooltip": "定义一个可配置的第二原生窗口。编号=内部唯一键（数字/字符串，不显示，去重用：编号相同=同一个窗口，编号不同=新建一个）。窗口名=纯标题栏显示文字（好看而已，不参与创建逻辑，§码会被去掉）。前台=抢焦点（MC 暂停），后台=不抢焦点（MC 继续运行）。可多窗口并存。"
   },
   {
     "type": "cb_resize_configurable_window",
-    "message0": "缩放窗口 %1 到 宽%2 高%3",
+    "message0": "缩放窗口 编号%1 到 宽%2 高%3",
     "args0": [
-      { "type": "input_value", "name": "ID", "check": "String" },
+      { "type": "input_value", "name": "ID", "check": null },
       { "type": "input_value", "name": "W", "check": "Number" },
       { "type": "input_value", "name": "H", "check": "Number" }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "改变可配置第二窗口的尺寸（立即生效）。"
+    "tooltip": "按编号改变可配置第二窗口的尺寸（立即生效）。编号=内部唯一键。"
   },
   {
     "type": "cb_toggle_configurable_fullscreen",
-    "message0": "切换窗口 %1 全屏/窗口化",
+    "message0": "切换窗口 编号%1 全屏/窗口化",
     "args0": [
-      { "type": "input_value", "name": "ID", "check": "String" }
+      { "type": "input_value", "name": "ID", "check": null }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "切换可配置第二窗口全屏/窗口化（仅创建时 fullscreenCap=true 才生效）。"
+    "tooltip": "按编号切换可配置第二窗口全屏/窗口化（仅创建时 fullscreenCap=true 才生效）。"
   },
   {
     "type": "cb_set_configurable_window_color",
-    "message0": "设窗口 %1 背景色 R%2 G%3 B%4 A%5",
+    "message0": "设窗口 编号%1 背景色 R%2 G%3 B%4 A%5",
     "args0": [
-      { "type": "input_value", "name": "ID", "check": "String" },
+      { "type": "input_value", "name": "ID", "check": null },
       { "type": "input_value", "name": "R", "check": "Number" },
       { "type": "input_value", "name": "G", "check": "Number" },
       { "type": "input_value", "name": "B", "check": "Number" },
       { "type": "input_value", "name": "A", "check": "Number" }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "设置可配置第二窗口背景色（0~1 浮点 RGBA，A=0 全透明）。"
+    "tooltip": "按编号设置可配置第二窗口背景色（0~1 浮点 RGBA，A=0 全透明）。"
+  },
+  {
+    "type": "cb_set_configurable_window_text",
+    "message0": "窗口 编号%1 显示文字 %2 大小%3 位置X%4 位置Y%5 颜色%6 %7 %8",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "input_value", "name": "TEXT", "check": "String" },
+      { "type": "input_value", "name": "SIZE", "check": "Number" },
+      { "type": "input_value", "name": "PX", "check": "Number" },
+      { "type": "input_value", "name": "PY", "check": "Number" },
+      { "type": "field_dropdown", "name": "COLOR", "options": [
+        ["默认(白)", "0xFFFFFFFF"],
+        ["白", "0xFFFFFFFF"],
+        ["黑", "0xFF000000"],
+        ["灰", "0xFFAAAAAA"],
+        ["暗灰", "0xFF555555"],
+        ["红", "0xFFFF5555"],
+        ["暗红", "0xFFAA0000"],
+        ["绿", "0xFF55FF55"],
+        ["暗绿", "0xFF00AA00"],
+        ["青", "0xFF55FFFF"],
+        ["暗青", "0xFF00AAAA"],
+        ["黄", "0xFFFFFF55"],
+        ["橙", "0xFFAA5500"],
+        ["蓝", "0xFF5555FF"],
+        ["暗蓝", "0xFF0000AA"],
+        ["粉", "0xFFFF55FF"],
+        ["紫", "0xFFAA00AA"],
+        ["自定义", "CUSTOM"]
+      ] },
+      { "type": "field_input", "name": "CUSTOM_HEX", "text": "FF55AA" },
+      { "type": "field_image", "name": "COLOR_SWATCH", "src": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='18'%20height='18'%3E%3Crect%20width='18'%20height='18'%20fill='%23FF55AA'%20stroke='%23000'/%3E%3C/svg%3E", "width": 18, "height": 18, "alt": "调色板" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "在窗口内显示文字。位置X/Y=窗口内像素坐标（可为数字/积木/表达式，可做动效 0,0→10,10）；不填或填 -1=跟随对齐（默认左上角，推荐）。注意：不是窗口在屏幕上的位置！越界自动钳到窗口当前大小。超宽自动折行、放不下自动缩小字号，文字始终完整显示。颜色=预设；选『自定义』时右边出现十六进制输入框+调色板按钮，可手输 hex 或点调色板选色。",
+    "init": function () {
+      var self = this;
+      var hexField = self.getField("CUSTOM_HEX");
+      var swatch = self.getField("COLOR_SWATCH");
+
+      // 用当前 CUSTOM_HEX 刷新色块显示的图片（本版 Blockly 无 field_colour，改用 field_image + 原生取色器）
+      function updateSwatch() {
+        if (!swatch) return;
+        var hex = (self.getFieldValue("CUSTOM_HEX") || "FF55AA").trim().toUpperCase().replace(/^#/, "");
+        if (hex.length === 8) hex = hex.slice(2);
+        if (!/^[0-9A-F]{6}$/.test(hex)) hex = "FF55AA";
+        var uri = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='18'%20height='18'%3E%3Crect%20width='18'%20height='18'%20fill='%23" + hex + "'%20stroke='%23000'/%3E%3C/svg%3E";
+        swatch.setValue(uri);
+      }
+
+      function syncVisibility() {
+        var isCustom = (self.getFieldValue("COLOR") || "0xFFFFFFFF") === "CUSTOM";
+        if (hexField && hexField.setVisible) hexField.setVisible(isCustom);
+        if (swatch && swatch.setVisible) swatch.setVisible(isCustom);
+        if (isCustom) updateSwatch();
+      }
+
+      syncVisibility();
+
+      var colorField = self.getField("COLOR");
+      if (colorField) {
+        colorField.onChange = function () { syncVisibility(); };
+      }
+      if (hexField) {
+        hexField.onChange = function () {
+          if ((self.getFieldValue("COLOR") || "") === "CUSTOM") updateSwatch();
+        };
+      }
+      // 点击色块 → 调起原生取色器（全局函数），选色后写回 CUSTOM_HEX 并刷新色块
+      if (swatch && swatch.setOnClickHandler) {
+        swatch.setOnClickHandler(function () {
+          if (typeof openColorPickerForBlock === "function") openColorPickerForBlock(self);
+        });
+      }
+    }
+  },
+  {
+    "type": "cb_set_configurable_window_title",
+    "message0": "窗口 编号%1 标题 %2",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "input_value", "name": "TITLE", "check": "String" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "按编号修改可配置第二窗口标题栏显示的文字（§ 码会被去掉，纯文本显示在标题栏）。"
   },
   {
     "type": "cb_close_configurable_window",
-    "message0": "关闭窗口 %1",
+    "message0": "关闭窗口 编号%1",
     "args0": [
-      { "type": "input_value", "name": "ID", "check": "String" }
+      { "type": "input_value", "name": "ID", "check": null }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "主动关闭并销毁可配置第二窗口（与 × 按钮等效，总是允许）。"
+    "tooltip": "按编号关闭并销毁可配置第二窗口（编号=内部唯一键，和『定义窗口』里的编号对应；窗口名不参与）。与 × 按钮等效，总是允许。"
   },
   {
     "type": "cb_has_configurable_window",
-    "message0": "窗口 %1 存在?",
+    "message0": "窗口 编号%1 存在?",
     "args0": [
-      { "type": "input_value", "name": "ID", "check": "String" }
+      { "type": "input_value", "name": "ID", "check": null }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
     "output": "Boolean",
-    "tooltip": "查询某可配置第二窗口是否还活着（已关闭/未创建返回 false）。"
+    "tooltip": "按编号查询某可配置第二窗口是否还活着（已关闭/未创建返回 false）。编号=内部唯一键，窗口名不参与。"
+  },
+  {
+    "type": "cb_set_configurable_window_screen",
+    "message0": "窗口 编号%1 复刻主画面 %2 每 %3 帧抓一次",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_dropdown", "name": "ON", "options": [["开（实时跟随）", "screen"], ["HUD特写", "hud"], ["快照（抓一帧定格）", "snapshot"], ["关", ""]] },
+      { "type": "input_value", "name": "INTERVAL", "check": "Number" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "复刻主窗口画面到该小窗口。\\n【开（实时跟随）】每N帧抓一次，画面实时跟进（默认N=10）。\\n【HUD特写】只抓 HUD 区域（快捷栏+血条+饥饿+护甲+经验条一带，居中贴底）实时跟随——图形100%保真，自动保持比例居中显示不变形；适合配合主窗口黑屏做\"3D画面一个窗口+HUD特写一个窗口\"的效果。\\n【快照（抓一帧定格）】只抓当前一帧后定格，不再更新——可以依次抓不同界面到不同窗口：开DFU→窗口A抓快照→窗口A定格DFU；回主页→窗口B抓快照→窗口B定格主页；F3→窗口C抓快照。\\n【关】停止镜像，清空画面，恢复纯背景+文字。\\n原理：当前显示什么界面由 mc.gui.screen() 这一个变量决定，任何界面（含模组的）都画在主画面上，所以镜像主画面=复刻任意界面。同一时刻主画面只有一个界面，要同时显示不同界面需用快照模式依次抓。N=每多少帧抓一次（1=最流畅最贵，10=默认，越大越省；快照模式 N 不生效）。"
+  },
+  {
+    "type": "cb_move_configurable_window",
+    "message0": "移动窗口 编号%1 到 X%2 Y%3",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "input_value", "name": "X", "check": "Number" },
+      { "type": "input_value", "name": "Y", "check": "Number" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "移动窗口到屏幕坐标 (X,Y)。比『关闭窗口+重建』轻量得多（不重建 GL 上下文/纹理/shader），适合反复改位置的动效。跨线程安全：主线程代做 glfwSetWindowPos。"
+  },
+  {
+    "type": "cb_suppress_render",
+    "message0": "黑屏 %1 %2 %3",
+    "args0": [
+      { "type": "field_dropdown", "name": "TARGET", "options": [["主窗口", "MAIN"], ["小窗口", "WIN"]] },
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_dropdown", "name": "ON", "options": [["开", "TRUE"], ["关", "FALSE"]] }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "黑屏开关。选主窗口=整个主窗口黑屏；选小窗口=指定编号的小窗口黑屏（跳过内容渲染，只清背景色）。窗口编号仅在选小窗口时生效。",
+    "init": function () {
+      var self = this;
+      var idField = self.getInput("ID");
+      function syncVisibility() {
+        var isWin = (self.getFieldValue("TARGET") || "MAIN") === "WIN";
+        if (idField && idField.setVisible) idField.setVisible(isWin);
+      }
+      syncVisibility();
+      var targetField = self.getField("TARGET");
+      if (targetField) targetField.onChange = function () { syncVisibility(); };
+    }
+  },
+  {
+    "type": "cb_get_f3_text",
+    "message0": "获取F3文字",
+    "output": "String",
+    "colour": 330,
+    "tooltip": "获取当前 F3 调试文本（左列+右列合并，\\n换行）。F3 未开返回空字符串。配合『窗口显示文字』积木使用。"
+  },
+  {
+    "type": "cb_window_show_f3",
+    "message0": "窗口 编号%1 显示F3文字 %2",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_dropdown", "name": "ON", "options": [["开", "TRUE"], ["关", "FALSE"]] }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "把当前 F3 调试文字显示到指定小窗口。开启时：字号自动跟窗口大小缩放（窗口越大字越大），且主窗口的 F3 文字自动隐藏（F3 完整迁移到小窗口）；关闭时：恢复主窗口 F3 显示并清空小窗口文字。F3 未开时窗口显示空。"
+  },
+  {
+    "type": "cb_clear_configurable_window",
+    "message0": "清屏（清空显示内容） 编号%1",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "清空窗口里显示的所有内容（文字+主画面镜像全部清掉，恢复纯背景色），窗口本身不关闭。区别于『关闭窗口』=销毁窗口。"
   },
   // ========== 命令（命令方块式）==========
   {
@@ -2439,9 +2587,10 @@ javaGenerator.forBlock = {
     return "ctx.setSecondWindowPresetEnabled(" + on + ");\n";
   },
 
-  // ----- 可配置第二窗口（多窗口 + 自定义大小/位置/全屏/可关闭）-----
+  // ----- 可配置第二窗口（多窗口 + 自定义大小/位置/全屏/可关闭 + 窗口内文字）-----
   "cb_create_configurable_window": function (block) {
-    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    var num = javaGenerator.valueToCode(block, "NUM", JAVA_ORDER.ATOMIC) || '""';
+    var id  = javaGenerator.valueToCode(block, "ID",  JAVA_ORDER.ATOMIC) || '""';
     var w = javaGenerator.valueToCode(block, "W", JAVA_ORDER.ATOMIC) || "400";
     var h = javaGenerator.valueToCode(block, "H", JAVA_ORDER.ATOMIC) || "300";
     var x = javaGenerator.valueToCode(block, "X", JAVA_ORDER.ATOMIC) || "100";
@@ -2450,34 +2599,112 @@ javaGenerator.forBlock = {
     var full = block.getFieldValue("FULLSCREEN") || "true";
     var res = block.getFieldValue("RESIZABLE") || "true";
     var focusable = block.getFieldValue("FOCUSABLE") || "false";
-    return "ctx.createSecondWindow(" + id + ", " + w + ", " + h + ", " + x + ", " + y + ", "
-        + closable + ", " + full + ", " + res + ", " + focusable + ");\n";
+    // 编号 = 内部唯一 key（数字/字符串统一 String.valueOf 兜底，不显示、不参与标题）
+    // 窗口名 = 纯标题栏显示（去 § 码后由 setSecondWindowTitle 设置），不参与创建逻辑
+    // ⚠️ 不声明局部变量（旧版声明 cbWinId，脚本里放两个创建窗口积木就会重复声明编译失败），
+    //    编号处直接内联 String.valueOf 表达式，多积木互不冲突。
+    return "ctx.createSecondWindow(String.valueOf(" + num + "), " + w + ", " + h + ", " + x + ", " + y + ", "
+        + closable + ", " + full + ", " + res + ", " + focusable + ");\n"
+        + "ctx.setSecondWindowTitle(String.valueOf(" + num + "), String.valueOf(" + id + "));\n";
   },
   "cb_resize_configurable_window": function (block) {
-    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     var w = javaGenerator.valueToCode(block, "W", JAVA_ORDER.ATOMIC) || "400";
     var h = javaGenerator.valueToCode(block, "H", JAVA_ORDER.ATOMIC) || "300";
     return "ctx.resizeSecondWindow(" + id + ", " + w + ", " + h + ");\n";
   },
   "cb_toggle_configurable_fullscreen": function (block) {
-    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     return "ctx.toggleSecondWindowFullscreen(" + id + ");\n";
   },
   "cb_set_configurable_window_color": function (block) {
-    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     var r = javaGenerator.valueToCode(block, "R", JAVA_ORDER.ATOMIC) || "0.0";
     var g = javaGenerator.valueToCode(block, "G", JAVA_ORDER.ATOMIC) || "0.0";
     var b = javaGenerator.valueToCode(block, "B", JAVA_ORDER.ATOMIC) || "0.0";
     var a = javaGenerator.valueToCode(block, "A", JAVA_ORDER.ATOMIC) || "1.0";
     return "ctx.setSecondWindowColor(" + id + ", " + r + ", " + g + ", " + b + ", " + a + ");\n";
   },
+  "cb_set_configurable_window_text": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var txt = javaGenerator.valueToCode(block, "TEXT", JAVA_ORDER.ATOMIC) || '""';
+    var size = javaGenerator.valueToCode(block, "SIZE", JAVA_ORDER.ATOMIC) || "24";
+    var px = javaGenerator.valueToCode(block, "PX", JAVA_ORDER.ATOMIC) || "-1";
+    var py = javaGenerator.valueToCode(block, "PY", JAVA_ORDER.ATOMIC) || "-1";
+    var color = block.getFieldValue("COLOR") || "0xFFFFFFFF";
+    // 颜色：预设直接取值；"CUSTOM" 时读 CUSTOM_HEX 文本框（调色板会同步更新它）
+    var colorExpr;
+    if (color === "CUSTOM") {
+      var hex = (block.getFieldValue("CUSTOM_HEX") || "FFFFFF").trim().toUpperCase().replace(/^#/, "");
+      if (hex.length === 6) hex = "FF" + hex;
+      if (!/^[0-9A-F]{8}$/.test(hex)) hex = "FFFFFF";
+      colorExpr = "0x" + hex;
+    } else {
+      colorExpr = color;
+    }
+    // 九宫格 anchor 固定 0,0，定位全靠像素坐标（-1 表示跟随）
+    return "ctx.setSecondWindowTextEx(" + id + ", " + txt + ", " + size + ", 0, 0, " + colorExpr + ", (int)(" + px + "), (int)(" + py + "));\n";
+  },
+  "cb_hex_color": function (block) {
+    var hex = (block.getFieldValue("HEX") || "FFFFFF").trim().toUpperCase().replace(/^#/, "");
+    if (hex.length === 6) hex = "FF" + hex;
+    if (!/^[0-9A-F]{8}$/.test(hex)) hex = "FFFFFF";
+    return "0x" + hex;
+  },
+  "cb_set_configurable_window_title": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var title = "String.valueOf(" + (javaGenerator.valueToCode(block, "TITLE", JAVA_ORDER.ATOMIC) || '""') + ")";
+    return "ctx.setSecondWindowTitle(" + id + ", " + title + ");\n";
+  },
   "cb_close_configurable_window": function (block) {
-    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     return "ctx.closeSecondWindow(" + id + ");\n";
   },
   "cb_has_configurable_window": function (block) {
-    var id = javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""';
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     return "ctx.hasSecondWindow(" + id + ")";
+  },
+  "cb_set_configurable_window_screen": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var src = block.getFieldValue("ON") || "";
+    var interval = javaGenerator.valueToCode(block, "INTERVAL", JAVA_ORDER.ATOMIC) || "10";
+    return 'ctx.setSecondWindowSource(' + id + ', "' + src + '", (int)(' + interval + '));\n';
+  },
+  "cb_move_configurable_window": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var x = javaGenerator.valueToCode(block, "X", JAVA_ORDER.ATOMIC) || "0";
+    var y = javaGenerator.valueToCode(block, "Y", JAVA_ORDER.ATOMIC) || "0";
+    return "ctx.moveSecondWindow(" + id + ", (int)(" + x + "), (int)(" + y + "));\n";
+  },
+  "cb_suppress_render": function (block) {
+    var target = block.getFieldValue("TARGET") || "MAIN";
+    var on = (block.getFieldValue("ON") || "FALSE").toLowerCase() === "true";
+    if (target === "WIN") {
+      var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+      return "ctx.setSuppressWindow(" + id + ", " + on + ");\n";
+    } else {
+      return "ctx.setSuppressMainRender(" + on + ");\n";
+    }
+  },
+  "cb_get_f3_text": function (block) {
+    return "ctx.getF3Text()";
+  },
+  "cb_window_show_f3": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var on = (block.getFieldValue("ON") || "FALSE").toLowerCase() === "true";
+    if (on) {
+      // 开：主窗口 F3 隐藏 + 自动字号（-2=窗口高/12）+ 白字左上锚定
+      return "ctx.setF3MainSuppressed(true);\n"
+          + "ctx.setSecondWindowTextEx(" + id + ", ctx.getF3Text(), -2, 0, 0, 0xFFFFFFFF, -1, -1);\n";
+    } else {
+      // 关：恢复主窗口 F3 + 清空小窗口文字
+      return "ctx.setF3MainSuppressed(false);\n"
+          + "ctx.setSecondWindowText(" + id + ", \"\");\n";
+    }
+  },
+  "cb_clear_configurable_window": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    return "ctx.clearSecondWindow(" + id + ");\n";
   },
 
   // ----- 命令（命令方块式）-----
@@ -2759,8 +2986,16 @@ var toolbox = {
       { "kind": "block", "type": "cb_resize_configurable_window" },
       { "kind": "block", "type": "cb_toggle_configurable_fullscreen" },
       { "kind": "block", "type": "cb_set_configurable_window_color" },
+      { "kind": "block", "type": "cb_set_configurable_window_text" },
+      { "kind": "block", "type": "cb_set_configurable_window_title" },
       { "kind": "block", "type": "cb_close_configurable_window" },
       { "kind": "block", "type": "cb_has_configurable_window" },
+      { "kind": "block", "type": "cb_set_configurable_window_screen" },
+      { "kind": "block", "type": "cb_clear_configurable_window" },
+      { "kind": "block", "type": "cb_move_configurable_window" },
+      { "kind": "block", "type": "cb_suppress_render" },
+      { "kind": "block", "type": "cb_get_f3_text" },
+      { "kind": "block", "type": "cb_window_show_f3" },
       { "kind": "block", "type": "cb_set_second_window_source" },
       { "kind": "block", "type": "cb_set_second_window_preset" }
     ]}
@@ -2865,6 +3100,17 @@ function loadExisting() {
         var dom = typeof Blockly.utils !== "undefined" && Blockly.utils.xml
           ? Blockly.utils.xml.textToDom(j.xml)
           : (new DOMParser()).parseFromString(j.xml, "text/xml");
+        // 旧积木类型名映射到新名（积木重命名后兼容旧 .blocks 文件）
+        var typeAliases = {
+          "cb_suppress_main_render": "cb_suppress_render"
+        };
+        var blocks = dom.querySelectorAll("block");
+        for (var i = 0; i < blocks.length; i++) {
+          var oldType = blocks[i].getAttribute("type");
+          if (oldType && typeAliases[oldType]) {
+            blocks[i].setAttribute("type", typeAliases[oldType]);
+          }
+        }
         Blockly.Xml.domToWorkspace(dom, ws);
         setStatus("已载入现有程序");
         return;
@@ -2883,96 +3129,30 @@ function loadExisting() {
   });
 }
 
-// ===== 加载命令配置 =====
-function loadCmdConfig() {
-  var id = currentId();
-  if (!id) return;
-  fetch("/cmdconfig?id=" + encodeURIComponent(id)).then(function (r) {
-    if (!r.ok) return null;
-    try { return r.json(); } catch (e) { return null; }
-  }).then(function (j) {
-    if (!j) return;
-    document.getElementById("cmdInput").value = j.command || "";
-    document.getElementById("cmdMode").value = String(j.mode || 0);
-    document.getElementById("cmdAuto").checked = !!j.auto;
-  }).catch(function () {});
-}
-
-// ===== 保存命令配置 =====
-function saveCmdConfig() {
-  var id = currentId();
-  if (!id) return;
-  var cmd = document.getElementById("cmdInput").value;
-  var mode = document.getElementById("cmdMode").value;
-  var auto = document.getElementById("cmdAuto").checked;
-  fetch("/cmdconfig", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: id, command: cmd, mode: mode, auto: auto })
-  }).then(function (r) {
-    var msg = document.getElementById("cmdMsg");
-    if (r.ok) { msg.textContent = "✓命令已保存"; setTimeout(function(){ msg.textContent = ""; }, 3000); }
-    else { msg.textContent = "✗命令保存失败"; }
-  }).catch(function () {});
-}
-
-// ===== 图形化 → 命令字符串 =====
-function generateCommandFromBlocks() {
-  var top = ws.getTopBlocks();
-  var cmds = [];
-  for (var i = 0; i < top.length; i++) {
-    var b = top[i];
-    while (b) {
-      var cmd = blockToCommand(b);
-      if (cmd) cmds.push(cmd);
-      b = b.getNextBlock();
+// ===== 调色板：点击积木色块 → 原生取色器（本版 Blockly 无 field_colour）=====
+function openColorPickerForBlock(block) {
+  var picker = document.getElementById("cbNativeColorPicker");
+  if (!picker || !block) return;
+  var hex = (block.getFieldValue("CUSTOM_HEX") || "FF55AA").trim().toUpperCase().replace(/^#/, "");
+  if (hex.length === 8) hex = hex.slice(2);
+  if (!/^[0-9A-F]{6}$/.test(hex)) hex = "FF55AA";
+  picker.value = "#" + hex;
+  picker.onchange = function () {
+    var v = picker.value.replace(/^#/, "").toUpperCase(); // 6 位 RRGGBB
+    if (!/^[0-9A-F]{6}$/.test(v)) return;
+    block.setFieldValue(v, "CUSTOM_HEX");
+    var swatch = block.getField("COLOR_SWATCH");
+    if (swatch && swatch.setValue) {
+      var uri = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='18'%20height='18'%3E%3Crect%20width='18'%20height='18'%20fill='%23" + v + "'%20stroke='%23000'/%3E%3C/svg%3E";
+      swatch.setValue(uri);
     }
-  }
-  var msg = document.getElementById("cmdMsg");
-  if (cmds.length > 0) {
-    document.getElementById("cmdInput").value = cmds.join("\n");
-    msg.textContent = "✓已生成 " + cmds.length + " 条命令";
-    msg.style.color = "#6c6";
-  } else {
-    msg.textContent = "✗没有命令积木";
-    msg.style.color = "#c66";
-  }
-  setTimeout(function () { msg.textContent = ""; }, 3000);
+    if (typeof setStatus === "function") setStatus("已选颜色 #" + v);
+  };
+  // 调起原生取色对话框（Chromium 用 showPicker；兜底 click）
+  try { if (picker.showPicker) { picker.showPicker(); return; } } catch (e) {}
+  picker.click();
 }
 
-function blockToCommand(b) {
-  if (!b) return null;
-  switch (b.type) {
-    case "cb_cmd_give":
-      return "give " + b.getFieldValue("TARGET") + " " + b.getFieldValue("ITEM") + " " + b.getFieldValue("COUNT");
-    case "cb_cmd_tp":
-      return "tp " + b.getFieldValue("TARGET") + " " + b.getFieldValue("X") + " " + b.getFieldValue("Y") + " " + b.getFieldValue("Z");
-    case "cb_cmd_say":
-      return "say " + b.getFieldValue("MSG");
-    case "cb_cmd_summon":
-      return "summon " + b.getFieldValue("ENTITY") + " " + b.getFieldValue("X") + " " + b.getFieldValue("Y") + " " + b.getFieldValue("Z");
-    case "cb_cmd_effect":
-      return "effect give " + b.getFieldValue("TARGET") + " " + b.getFieldValue("EFFECT") + " " + b.getFieldValue("DURATION") + " " + b.getFieldValue("AMP");
-    case "cb_cmd_setblock":
-      return "setblock " + b.getFieldValue("X") + " " + b.getFieldValue("Y") + " " + b.getFieldValue("Z") + " " + b.getFieldValue("BLOCK");
-    case "cb_cmd_fill":
-      return "fill " + b.getFieldValue("X1") + " " + b.getFieldValue("Y1") + " " + b.getFieldValue("Z1") + " " + b.getFieldValue("X2") + " " + b.getFieldValue("Y2") + " " + b.getFieldValue("Z2") + " " + b.getFieldValue("BLOCK");
-    case "cb_cmd_kill":
-      return "kill " + b.getFieldValue("TARGET");
-    case "cb_cmd_gamemode":
-      return "gamemode " + b.getFieldValue("MODE") + " " + b.getFieldValue("TARGET");
-    case "cb_cmd_time":
-      return "time set " + b.getFieldValue("TIME");
-    case "cb_cmd_weather":
-      return "weather " + b.getFieldValue("WEATHER");
-    case "cb_cmd_title":
-      return "title " + b.getFieldValue("TARGET") + " title " + JSON.stringify(b.getFieldValue("MSG"));
-    case "cb_cmd_raw":
-      return b.getFieldValue("CMD");
-    default:
-      return null;
-  }
-}
 function save() {
   var id = currentId();
   if (!id) { setStatus("缺少方块 ID，无法保存", true); return; }
@@ -3010,14 +3190,14 @@ function save() {
     body: JSON.stringify({ id: id, ext: "java", code: code, xml: xml })
   }).then(function (r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
-    // 保存成功后自动编译
+    // 保存成功后自动编译（照抄「编译」按钮逻辑：id 走 query param）
     setStatus("已保存，正在编译…");
-    return fetch("/compile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }) });
+    return fetch("/compile?id=" + encodeURIComponent(id), { method: "POST" });
   }).then(function (r) {
     return r.json();
   }).then(function (j) {
     if (j.ok) {
-      setStatus("✓ 已保存并编译成功！MC 已自动应用");
+      setStatus("✓ 已保存并编译成功！");
       showConsole(j.output, false);
     } else {
       setStatus("✗ 已保存但编译失败（见下方控制台）", true);
@@ -3142,7 +3322,6 @@ document.getElementById("sourceSave").onclick = function () {
 document.getElementById("save").onclick = save;
 document.getElementById("compile").onclick = compile;
 document.getElementById("clear").onclick = function () { ws.clear(); };
-document.getElementById("cmdGenBtn").onclick = generateCommandFromBlocks;
 document.getElementById("openBrowser").onclick = function () {
   var id = currentId();
   if (id) fetch("/openBrowser?id=" + encodeURIComponent(id)).catch(function () {});
@@ -3177,15 +3356,7 @@ document.getElementById("consoleClose").onclick = function () {
 })();
 
 loadExisting();
-loadCmdConfig();
 setStatus("就绪（id=" + (currentId() || "?") + "）");
-
-// 显示 IME 提示（3秒后自动消失）
-setTimeout(function () {
-  var hint = document.getElementById("imeHint");
-  hint.style.display = "block";
-  setTimeout(function () { hint.style.display = "none"; }, 5000);
-}, 2000);
 </script>
 </body>
 </html>
