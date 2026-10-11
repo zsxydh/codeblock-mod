@@ -80,7 +80,8 @@ public class CodeBlockModClient implements ClientModInitializer {
             if (secondWindowRenderer != null) {
                 secondWindowRenderer.hudRender();
             }
-            // 每帧驱动所有「可配置第二窗口」（清屏+swap），由用户脚本经 createSecondWindow 创建
+            // 管理轮询（20Hz）：创建/销毁/移动代做。V3.30 起渲染已挪帧级
+            // （MinecraftRenderMixin renderFrame RETURN → renderAllWindows，每渲染帧）
             SecondWindowManager.getInstance().tickAll();
         });
 

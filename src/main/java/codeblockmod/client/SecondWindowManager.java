@@ -379,8 +379,9 @@ public class SecondWindowManager {
             }
         }
 
-        /** 每帧轮询：若已销毁或句柄失效则清理；否则切上下文清屏+渲染镜像+文字+swap+切回。 */
-        void tick() {
+        /** V3.30：渲染一帧窗口内容（由 renderFrame RETURN 帧级驱动，替代旧 END_CLIENT_TICK 20Hz）。
+         *  切上下文清屏+渲染镜像+文字+swap+恢复主 ctx。 */
+        void renderTick() {
             if (!created || destroyed || handle == 0L) return;
             long prevCtx = GLFW.glfwGetCurrentContext();
             GLFW.glfwMakeContextCurrent(handle);
@@ -582,108 +583,83 @@ public class SecondWindowManager {
                 releaseShareResources();
                 return;
             }
-            // 拖动窗口时暂停抓屏：GLFW 拖动事件堆积 + glReadPixels 同步阻塞 = 主线程卡死 20-30 秒
-            // 检测主窗口或本窗口正在被拖动（GLFW 没有直接的"正在拖动"标志，用鼠标按键状态近似）
-            if (isAnyWindowBeingDragged()) {
-                // 拖动期间跳过抓屏，保留上一帧镜像（不更新但不卡）；HUD 模式继续画上一帧纹理
-                if (imgTex != 0) {
-                    drawHudOrFullscreen(src);
-                }
-                return;
-            }
-            // 决定本帧是否抓新画面（screen/snapshot 用；HUD 的抓取在帧中钩子 onGuiExtractEnd 入队）
-            boolean captureThisFrame;
-            if (src.equals("snapshot")) {
-                // 快照模式：本帧抓一次，之后定格（displaySource 切回 ""，imgTex 保留继续显示）
-                captureThisFrame = true;
-                displaySource = "";
-            } else if (src.equals("hud")) {
-                // HUD：抓取在帧中入队（GuiExtractMixin），这里不直接抓屏
-                captureThisFrame = false;
-            } else {
-                // screen 模式：每 screenInterval 帧抓一次
-                captureThisFrame = (screenFrameCounter++ % Math.max(1, screenInterval)) == 0;
-            }
+            // HUD 模式：抓取由帧中钩子入队（GuiExtractMixin），此处只消费 hudCaptureOut 上传+letterbox 绘制
             if (src.equals("hud")) {
-                // HUD：消费帧中抓取的数据（每帧检查；hudCaptureOut 由入队的异步回调更新）
                 byte[] px = hudCaptureOut;
                 int hw = hudCaptureW, hh = hudCaptureH;
                 if (px != null && hw > 0 && hh > 0) {
-                    ByteBuffer buf = ByteBuffer.allocateDirect(px.length).order(ByteOrder.nativeOrder());
-                    buf.put(px);
-                    buf.flip();
-                    if (imgTex == 0 || hw != imgTexW || hh != imgTexH) {
-                        if (imgTex != 0) GL11.glDeleteTextures(imgTex);
-                        imgTex = GL11.glGenTextures();
-                        imgTexW = hw; imgTexH = hh;
-                        GL11.glBindTexture(GL11.GL_TEXTURE_2D, imgTex);
-                        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
-                        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, hw, hh, 0,
-                                GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
-                        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-                        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-                    } else {
-                        GL11.glBindTexture(GL11.GL_TEXTURE_2D, imgTex);
-                        GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, hw, hh,
-                                GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+                    uploadScreenBytes(px, hw, hh);
+                }
+            } else if (src.equals("snapshot")) {
+                // 快照：当帧同步抓一帧后定格（displaySource 切回 ""，imgTex 保留继续显示）。
+                // 同步路径需拖动保护（glReadPixels 同步阻塞会卡主线程）。
+                displaySource = "";
+                if (!isAnyWindowBeingDragged()) {
+                    int[] srcSize = new int[2];
+                    byte[] px = captureScreenPixelsFull(srcSize);
+                    if (px != null && srcSize[0] > 0 && srcSize[1] > 0) {
+                        uploadScreenBytes(px, srcSize[0], srcSize[1]);
                     }
-                    GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
                 }
             } else {
-                // ===== V3.29：screen/snapshot 镜像三级路径 =====
-                // 阶段二：share context GPU 直拷（实验开关开启且窗口按共享创建且未损坏）
-                if (MIRROR_SHARE_FLAG && createdShared && !shareBroken) {
-                    // blit 同步完成，当帧即可绘制（screen 节流 / snapshot 单次都即时）
-                    if (captureThisFrame) captureViaShareBlit();
+                // ===== V3.30：screen / world 帧级镜像 =====
+                // 抓取改帧内钩子发起（world=GameRenderer.renderLevel RETURN 纯世界；
+                // screen=Minecraft.renderFrame RETURN 完整画面），PBO DMA 异步零阻塞，
+                // 此处（窗口 ctx）只消费 stage 上传+绘制，无需拖动保护。
+                // 节流已随发起时机移到钩子处（screenFrameCounter 在钩子递增）。
+                // share 零拷贝（实验）：仅 screen 模式（blit 时机在帧尾=完整画面，world 无纯世界可用）
+                if (src.equals("screen") && MIRROR_SHARE_FLAG && createdShared && !shareBroken) {
+                    if ((screenFrameCounter++ % Math.max(1, screenInterval)) == 0) captureViaShareBlit();
                     if (shareTex != 0) {
                         drawFullscreenQuad(shareTex);
                         return;
                     }
                 }
-                // 阶段一：PBO 异步读回（screen 持续镜像的默认路径；snapshot 需当帧同步显示不走此路）
-                if (src.equals("screen") && !pboBroken) {
-                    // 1) 先上传上一轮消费好的整帧（窗口 context）
+                if (!pboBroken) {
+                    // 上传钩子消费好的整帧（窗口 ctx；首帧数据未到时黑一帧无妨）
                     if (pboStageReady) {
                         uploadImageTexture(pboStage, pboStageW, pboStageH);
                         pboStageReady = false;
                     }
-                    // 2) 主 context：消费完成的 PBO + 按节流发起下一轮 DMA 读（内部自切主 ctx 再切回）
-                    pboCaptureStep(captureThisFrame);
                     if (imgTex != 0) drawFullscreenQuad(imgTex);
                     return;
                 }
-                // 兜底：snapshot（一次性同步抓取）或 PBO 路径不可用 → V3.28 同步截图路径
-                if (captureThisFrame) {
-                // V3.28：抓全帧（主画面尺寸），CPU 只做格式转换，缩放交给绘制端 GL_LINEAR 硬件完成
-                int[] srcSize = new int[2];
-                byte[] px = captureScreenPixelsFull(srcSize);
-                int w = srcSize[0], h = srcSize[1];
-                if (px != null && w > 0 && h > 0) {
-                    ByteBuffer buf = ByteBuffer.allocateDirect(px.length).order(ByteOrder.nativeOrder());
-                    buf.put(px);
-                    buf.flip();
-                    if (imgTex == 0 || w != imgTexW || h != imgTexH) {
-                        // 窗口尺寸变了（拖拽/缩放）→ 重建镜像纹理
-                        if (imgTex != 0) GL11.glDeleteTextures(imgTex);
-                        imgTex = GL11.glGenTextures();
-                        imgTexW = w; imgTexH = h;
-                        GL11.glBindTexture(GL11.GL_TEXTURE_2D, imgTex);
-                        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
-                        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, w, h, 0,
-                                GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
-                        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-                        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-                    } else {
-                        GL11.glBindTexture(GL11.GL_TEXTURE_2D, imgTex);
-                        GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, w, h,
-                                GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+                // PBO 不可用回退：同步截图（含拖动保护；world 妥协抓完整画面）
+                if (!isAnyWindowBeingDragged()) {
+                    int[] srcSize = new int[2];
+                    byte[] px = captureScreenPixelsFull(srcSize);
+                    if (px != null && srcSize[0] > 0 && srcSize[1] > 0) {
+                        uploadScreenBytes(px, srcSize[0], srcSize[1]);
                     }
-                    GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
-                    // ⚠️ 不手动 memFree(buf)：allocateDirect 由 GC cleaner 托管（防 jemalloc double-free）
-                }
                 }
             }
             drawHudOrFullscreen(src);
+        }
+
+        /** V3.30：全帧 RGBA 字节上传到镜像纹理（尺寸变化重建；同步截图/快照/HUD 消费共用）。
+         *  px 行序=画面底部在上（与 uploadImageTexture 同）；HUD 路径上传前已按显示方向翻转。 */
+        private void uploadScreenBytes(byte[] px, int w, int h) {
+            ByteBuffer buf = ByteBuffer.allocateDirect(px.length).order(ByteOrder.nativeOrder());
+            buf.put(px);
+            buf.flip();
+            if (imgTex == 0 || w != imgTexW || h != imgTexH) {
+                if (imgTex != 0) GL11.glDeleteTextures(imgTex);
+                imgTex = GL11.glGenTextures();
+                imgTexW = w; imgTexH = h;
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, imgTex);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, w, h, 0,
+                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            } else {
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, imgTex);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, w, h,
+                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+            }
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+            // ⚠️ 不手动 memFree(buf)：allocateDirect 由 GC cleaner 托管（防 jemalloc double-free）
         }
 
         /** 按源类型选择绘制方式：hud=纯黑底 letterbox 保比例居中（HUD 层图像带透明背景），其他=铺满窗口。 */
@@ -832,113 +808,109 @@ public class SecondWindowManager {
             return result.get();
         }
 
-        /** V3.29 阶段一核心：主 context 里消费完成的 PBO 读回 + 按节流发起下一轮 DMA 读。
-         *  自含上下文切换（本窗口 → 主 → 本窗口）；issueNew=false 时只消费不发起。
-         *  路径与 GlCommandEncoder.copyTextureToBuffer 同构（官方读回实现）：自建只读 FBO attach 主 RT
-         *  颜色纹理 → glReadPixels 写 PACK_BUFFER（双 PBO 交替）→ fence 完成后下一 tick 消费。 */
-        private void pboCaptureStep(boolean issueNew) {
-            if (pboBroken) return;
+        /** V3.30：PBO 消费（⚠️要求主 ctx current，由钩子调用）：fence 已 signaled 则 map 拷入 stage。
+         *  非阻塞（timeout=0）：GPU 未执行完则留到下一个钩子时机。 */
+        private void pboConsumeOnly() {
+            if (pboBroken || !pboPending || pboFence == 0) return;
+            try {
+                int st = GL32.glClientWaitSync(pboFence, 0, 0L);
+                if (st != GL32.GL_ALREADY_SIGNALED && st != GL32.GL_CONDITION_SATISFIED) {
+                    return;   // 未完成 → 留待下帧钩子
+                }
+                GL32.glDeleteSync(pboFence);
+                pboFence = 0;
+                int srcPbo = pboIds[pboWriteIdx ^ 1];
+                if (srcPbo != 0) {
+                    int bytes = pboAllocW * pboAllocH * 4;
+                    if (pboStage == null || pboStage.capacity() != bytes) {
+                        pboStage = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());
+                    }
+                    GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, srcPbo);
+                    ByteBuffer mapped = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0, bytes, GL30.GL_MAP_READ_BIT);
+                    if (mapped != null) {
+                        pboStage.clear();
+                        pboStage.put(mapped);   // 行序保持：行 0=画面底部，上传后与 drawQuad UV 匹配正立
+                        pboStage.flip();
+                        pboStageW = pboAllocW;
+                        pboStageH = pboAllocH;
+                        pboStageReady = true;
+                    }
+                    GL15.glUnmapBuffer(GL21.GL_PIXEL_PACK_BUFFER);
+                    GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+                }
+                pboPending = false;
+            } catch (Throwable t) {
+                pboBroken = true;
+                releasePboResources();
+                System.out.println("[CodeBlockMod] PBO 消费异常，回退同步截图路径: " + id + " -> " + t);
+            }
+        }
+
+        /** V3.30：PBO 发起（⚠️要求主 ctx current 且 !pboPending，由钩子调用）：从 mainRT 取尺寸
+         *  与颜色纹理，自建只读 FBO attach + glReadPixels 写 PACK_BUFFER（DMA 异步）+ fence。
+         *  GL 命令流顺序保证：readPixels 排在当前队列尾，其后 HUD/GUI 绘制命令不会污染本次读到的内容
+         *  （world 模式在 renderLevel RETURN 调用 = 读到纯 3D 世界；screen 模式在 renderFrame RETURN
+         *  调用 = 读到含 HUD/GUI 的完整画面）。失败置 pboBroken 永久回退同步截图。 */
+        private boolean pboIssueFromMainRT() {
+            if (pboBroken || pboPending) return false;
             try {
                 net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
                 com.mojang.blaze3d.pipeline.RenderTarget mainRT =
                         (mc != null && mc.gameRenderer != null) ? mc.gameRenderer.mainRenderTarget() : null;
-                if (mc == null || mainRT == null || mc.getWindow() == null) return;
-                long mainHandle = mc.getWindow().handle();
-                if (mainHandle == 0L || mainHandle == handle) return;
+                if (mc == null || mainRT == null || mc.getWindow() == null) return false;
                 int w = Math.max(1, mainRT.width), h = Math.max(1, mainRT.height);
-                long selfTarget = handle;
-                GLFW.glfwMakeContextCurrent(mainHandle);
-                try {
-                    // A) 消费上一轮已完成的 DMA（fence 完成 → map → 拷入 stage → unmap）
-                    if (pboPending && pboFence != 0) {
-                        int st = GL32.glClientWaitSync(pboFence, 0, 0L);
-                        if (st == GL32.GL_ALREADY_SIGNALED || st == GL32.GL_CONDITION_SATISFIED) {
-                            GL32.glDeleteSync(pboFence);
-                            pboFence = 0;
-                            int srcPbo = pboIds[pboWriteIdx ^ 1];
-                            if (srcPbo != 0) {
-                                int bytes = pboAllocW * pboAllocH * 4;
-                                if (pboStage == null || pboStage.capacity() != bytes) {
-                                    pboStage = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());
-                                }
-                                GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, srcPbo);
-                                ByteBuffer mapped = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0, bytes, GL30.GL_MAP_READ_BIT);
-                                if (mapped != null) {
-                                    pboStage.clear();
-                                    pboStage.put(mapped);   // 行序保持：行 0=画面底部，上传后与 drawQuad UV 匹配正立
-                                    pboStage.flip();
-                                    pboStageW = pboAllocW;
-                                    pboStageH = pboAllocH;
-                                    pboStageReady = true;
-                                }
-                                GL15.glUnmapBuffer(GL21.GL_PIXEL_PACK_BUFFER);
-                                GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-                            }
-                            pboPending = false;
-                        }
-                        // 未完成 → 留待下 tick（不阻塞）
-                    }
-                    if (!issueNew || pboPending) {
-                        return;   // 前一轮还没消费完，不叠新读
-                    }
-                    // B) 发起新一轮 DMA 读
-                    int gbufTex = mainColorGlId(mainRT);
-                    if (gbufTex == 0) {
-                        pboBroken = true;
-                        System.out.println("[CodeBlockMod] 拿不到主 RT 颜色纹理（非 GL 后端？），回退同步截图: " + id);
-                        return;
-                    }
-                    if (pboIds[0] == 0) {
-                        pboIds[0] = GL15.glGenBuffers();
-                        pboIds[1] = GL15.glGenBuffers();
-                        pboReadFbo = GL30.glGenFramebuffers();
-                    }
-                    if (w != pboAllocW || h != pboAllocH) {
-                        // 主画面尺寸变了（主窗口 resize）→ 重分配 PBO，丢弃未消费的旧读回
-                        pboAllocW = w;
-                        pboAllocH = h;
-                        int bytes = w * h * 4;
-                        for (int p : pboIds) {
-                            GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, p);
-                            GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER, (long) bytes, GL15.GL_STREAM_READ);
-                        }
-                        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-                        if (pboPending) {
-                            if (pboFence != 0) { GL32.glDeleteSync(pboFence); pboFence = 0; }
-                            pboPending = false;
-                        }
-                        if (!pboModeLogged) {
-                            pboModeLogged = true;
-                            System.out.println("[CodeBlockMod] screen 镜像 PBO 异步读回模式: " + id + " " + w + "x" + h);
-                        }
-                    }
-                    // attach 主 RT 颜色纹理到只读 FBO（与官方 copyTextureToBuffer 同构）
-                    GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, pboReadFbo);
-                    GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
-                            GL11.GL_TEXTURE_2D, gbufTex, 0);
-                    int status = GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER);
-                    int err = GL11.glGetError();
-                    if (status != GL30.GL_FRAMEBUFFER_COMPLETE || err != GL11.GL_NO_ERROR) {
-                        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, 0);
-                        pboBroken = true;
-                        System.out.println("[CodeBlockMod] 读 FBO attach 失败(st=0x" + Integer.toHexString(status)
-                                + " gl=0x" + Integer.toHexString(err) + ")，回退同步截图: " + id);
-                        return;
-                    }
-                    GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, pboIds[pboWriteIdx]);
-                    GL11.glReadPixels(0, 0, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
-                    GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-                    GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, 0);   // 只解 READ（不动主 ctx 的 DRAW 绑定）
-                    pboFence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-                    pboPending = true;
-                    pboWriteIdx ^= 1;
-                } finally {
-                    GLFW.glfwMakeContextCurrent(selfTarget);
+                int gbufTex = mainColorGlId(mainRT);
+                if (gbufTex == 0) {
+                    pboBroken = true;
+                    System.out.println("[CodeBlockMod] 拿不到主 RT 颜色纹理（非 GL 后端？），回退同步截图: " + id);
+                    return false;
                 }
+                if (pboIds[0] == 0) {
+                    pboIds[0] = GL15.glGenBuffers();
+                    pboIds[1] = GL15.glGenBuffers();
+                    pboReadFbo = GL30.glGenFramebuffers();
+                }
+                if (w != pboAllocW || h != pboAllocH) {
+                    // 主画面尺寸变了（主窗口 resize）→ 重分配 PBO
+                    pboAllocW = w;
+                    pboAllocH = h;
+                    int bytes = w * h * 4;
+                    for (int p : pboIds) {
+                        GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, p);
+                        GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER, (long) bytes, GL15.GL_STREAM_READ);
+                    }
+                    GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+                    if (!pboModeLogged) {
+                        pboModeLogged = true;
+                        System.out.println("[CodeBlockMod] screen 镜像 PBO 异步读回模式: " + id + " " + w + "x" + h);
+                    }
+                }
+                // attach 主 RT 颜色纹理到只读 FBO（与官方 copyTextureToBuffer 同构）
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, pboReadFbo);
+                GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
+                        GL11.GL_TEXTURE_2D, gbufTex, 0);
+                int status = GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER);
+                int err = GL11.glGetError();
+                if (status != GL30.GL_FRAMEBUFFER_COMPLETE || err != GL11.GL_NO_ERROR) {
+                    GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, 0);
+                    pboBroken = true;
+                    System.out.println("[CodeBlockMod] 读 FBO attach 失败(st=0x" + Integer.toHexString(status)
+                            + " gl=0x" + Integer.toHexString(err) + ")，回退同步截图: " + id);
+                    return false;
+                }
+                GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, pboIds[pboWriteIdx]);
+                GL11.glReadPixels(0, 0, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
+                GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, 0);   // 只解 READ（不动主 ctx 的 DRAW 绑定）
+                pboFence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                pboPending = true;
+                pboWriteIdx ^= 1;
+                return true;
             } catch (Throwable t) {
                 pboBroken = true;
                 releasePboResources();
-                System.out.println("[CodeBlockMod] PBO 读回异常，回退同步截图路径: " + id + " -> " + t);
+                System.out.println("[CodeBlockMod] PBO 发起异常，回退同步截图路径: " + id + " -> " + t);
+                return false;
             }
         }
 
@@ -1394,18 +1366,43 @@ public class SecondWindowManager {
         }
     }
 
-    /** 帧尾抓取钩子（MinecraftRenderMixin @Inject renderFrame RETURN 调用，渲染线程）。
-     *  V3.23 起退化为兜底：仅当本帧 Gui.extractRenderState 没跑（特殊帧）时补一次；
-     *  跑过后置 hudCapturedThisFrame=true（onGuiExtractEnd），此处跳过并复位。 */
+    /** V3.30 世界渲染钩子（GameRendererMixin @Inject renderLevel RETURN，渲染线程，主 ctx current）。
+     *  此刻 mainRT = 结3D 世界（含实体/粒子/手臂），HUD/GUI 尚未叠加——world 显示源在此
+     *  发起 PBO 读（GL 命令流顺序保证读到纯世界），延迟同帧可用。 */
+    public void onWorldRendered() {
+        for (ConfigurableWindow cw : windows.values()) {
+            if (!cw.created || cw.destroyed || cw.handle == 0L) continue;
+            if (!"world".equals(cw.displaySource) || cw.pboBroken) continue;
+            // 消费每帧做（fence ready 就 map，节流只管发起新读——否则消费频率=节流频率，显示卡顿）
+            cw.pboConsumeOnly();
+            if ((cw.screenFrameCounter++ % Math.max(1, cw.screenInterval)) != 0) continue;
+            cw.pboIssueFromMainRT();
+        }
+    }
+
+    /** 帧尾钩子（MinecraftRenderMixin @Inject renderFrame RETURN，渲染线程，主 ctx current）。
+     *  V3.18-V3.29：仅 HUD 兜底补抓；V3.30 扩展为帧级总驱动：
+     *  1) HUD 兜底（特殊帧 Gui.extractRenderState 没跑时补一次）
+     *  2) screen 模式：消费上一帧 PBO + 按节流发起新读（完整画面=HUD+GUI 已画，此刻发起下帧收）
+     *  3) renderAllWindows：全部窗口渲染+swap（帧级镜像显示，替代旧 END_CLIENT_TICK 20Hz） */
     public void onFrameEndCapture() {
         if (hudCapturedThisFrame) {
             hudCapturedThisFrame = false;
-            return;
+        } else {
+            for (ConfigurableWindow cw : windows.values()) {
+                if (!cw.created || cw.destroyed || cw.handle == 0L) continue;
+                cw.frameEndQueueHudCapture();
+            }
         }
+        // screen 模式：每帧消费（fence ready 就 map）+ 按节流发起新一轮 DMA 读
         for (ConfigurableWindow cw : windows.values()) {
             if (!cw.created || cw.destroyed || cw.handle == 0L) continue;
-            cw.frameEndQueueHudCapture();
+            if (!"screen".equals(cw.displaySource) || cw.pboBroken) continue;
+            cw.pboConsumeOnly();
+            if ((cw.screenFrameCounter++ % Math.max(1, cw.screenInterval)) != 0) continue;
+            cw.pboIssueFromMainRT();
         }
+        renderAllWindows();
     }
 
     /** 本帧是否已在帧中捕获过 HUD（onGuiExtractEnd 置位、onFrameEndCapture 消费复位）。 */
@@ -1462,7 +1459,7 @@ public class SecondWindowManager {
         if (cw != null) cw.requestMove(x, y);
     }
 
-    /** 每帧驱动所有可配置窗口（清屏+swap）。由 CodeBlockModClient 的 tick 回调调用（主渲染线程）。 */
+    /** V3.30 管理轮询（END_CLIENT_TICK，20Hz）：创建/销毁/移动代做（渲染已挪 renderFrame RETURN 帧级）。 */
     public void tickAll() {
         for (ConfigurableWindow cw : windows.values()) {
             if (cw.destroyed) continue;
@@ -1489,11 +1486,22 @@ public class SecondWindowManager {
                 cw.x = cw.pendingMoveX; cw.y = cw.pendingMoveY;
                 cw.pendingMoveX = -999; cw.pendingMoveY = -999;
             }
-            // 小窗口黑屏：跳过内容渲染（renderScreenMirror + renderText），只清背景色 + swap
+            // 若用户通过 × 关闭（destroy() 已被 close callback 调过），从 map 移除
+            if (!cw.created) windows.remove(cw.id);
+        }
+    }
+
+    /** V3.30：全窗口渲染（onFrameEndCapture/renderFrame RETURN 驱动，每渲染帧 60+fps）。
+     *  帧级驱动替代旧 END_CLIENT_TICK（20Hz）——镜像延迟从 ~100ms 降到 ≤1 帧。
+     *  黑屏窗口只清背景+swap。 */
+    private void renderAllWindows() {
+        for (ConfigurableWindow cw : windows.values()) {
+            if (!cw.created || cw.destroyed || cw.handle == 0L) continue;
             if (codeblockmod.client.RenderRedirect.isWindowSuppressed(cw.id)) {
+                // 黑屏窗口：清背景+swap（轻量路径）
                 long prevCtx = GLFW.glfwGetCurrentContext();
-                GLFW.glfwMakeContextCurrent(cw.handle);
                 try {
+                    GLFW.glfwMakeContextCurrent(cw.handle);
                     GL11.glClearColor(cw.r, cw.g, cw.b, cw.a);
                     GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
                     GLFW.glfwSwapBuffers(cw.handle);
@@ -1506,10 +1514,8 @@ public class SecondWindowManager {
                     }
                 }
             } else {
-                cw.tick();
+                cw.renderTick();
             }
-            // 若用户通过 × 关闭（destroy() 已被 close callback 调过），从 map 移除
-            if (!cw.created) windows.remove(cw.id);
         }
     }
 

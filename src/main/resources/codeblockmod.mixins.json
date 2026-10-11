@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "MinecraftRenderMixin",
+    "GameRendererMixin",
     "DebugScreenOverlayMixin",
     "GuiExtractMixin",
     "GuiRendererMixin"
