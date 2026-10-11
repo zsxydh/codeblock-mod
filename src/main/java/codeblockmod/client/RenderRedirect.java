@@ -58,9 +58,17 @@ public final class RenderRedirect {
     private static com.mojang.blaze3d.textures.GpuTexture blackTex = null;
     private static com.mojang.blaze3d.textures.GpuTextureView blackView = null;
     private static int blackW = 0, blackH = 0;
+    /** 黑屏失败日志节流（5s 一次，防每帧刷日志——旧版教训）。 */
+    private static volatile long lastBlackErrMs = 0;
 
     /** 获取纯黑纹理视图（懒创建+尺寸跟随主窗口+每次调用清黑）。
      *  黑屏模式 blit 它到主窗口——完全不碰 mainRenderTarget。
+     *  ⚠️ usage 三处校验全给齐（javap GpuSurface/GlCommandEncoder + 两轮日志实锄）：
+     *  - TEXTURE_BINDING(4)：blitFromTexture 内部采样；
+     *  - COPY_SRC(2)：blitFromTexture 前置校验"presented to the screen"要求；
+     *  - RENDER_ATTACHMENT(8)：clearColorTexture 清黑要求（FBO attach 清屏）。
+     *  前两版分别只给 COPY_DST(❌反了)/只给 COPY_SRC(缺清屏权限)→每帧异常回退不黑。
+     *  另：present 有"Must blit before presenting"硬校验——不能跳过 blit 纯不渲染，必须 blit 黑图。
      *  ⚠️ 旧方案是 blit 后 GL clear “当前绑定的 FBO”，但 26.2 的 blitFromTexture 是抽象 API，
      *  调用后 GL 绑定状态不可预期，实测清掉的是 mainRenderTarget 本身→
      *  黑屏模式下 screen 镜像/HUD 特写抓到的全是黑（数据实证：HUD dump 全黑）。 */
@@ -72,7 +80,8 @@ public final class RenderRedirect {
                 com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
                 blackTex = device.createTexture(() -> "codeblockmod-black-screen",
                         com.mojang.blaze3d.textures.GpuTexture.USAGE_TEXTURE_BINDING
-                                | com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_SRC,
+                                | com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_SRC
+                                | com.mojang.blaze3d.textures.GpuTexture.USAGE_RENDER_ATTACHMENT,
                         com.mojang.blaze3d.GpuFormat.RGBA8_UNORM, Math.max(1, w), Math.max(1, h), 1, 1);
                 blackView = device.createTextureView(blackTex);
                 blackW = w; blackH = h;
@@ -80,7 +89,10 @@ public final class RenderRedirect {
             encoder.clearColorTexture(blackTex, new org.joml.Vector4f(0f, 0f, 0f, 1f));
             return blackView;
         } catch (Throwable t) {
-            System.out.println("[CodeBlockMod] 黑屏纹理获取失败（回退正常 blit）: " + t);
+            if (System.currentTimeMillis() - lastBlackErrMs > 5000) {
+                lastBlackErrMs = System.currentTimeMillis();
+                System.out.println("[CodeBlockMod] 黑屏纹理获取失败（回退正常 blit）: " + t);
+            }
             return null;
         }
     }
