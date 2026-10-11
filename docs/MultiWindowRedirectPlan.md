@@ -174,11 +174,35 @@ CharacterEvent(codepoint) 是 public record，可构造——Mixin @Invoker 暴�
 7. 子步 2.2-2.4：直接在小窗口调 `renderLevel`（如果阶段 A 的 blit 方案不够）
 8. ~~子步 4.1-4.3：输入桥接~~ ❌ 已取消（用户操作全在主窗口，小窗口纯显示）
 
-## 项目状态（2026-10-11，V3.27）
+## 项目状态（2026-10-11，V3.29）
 
 阶段 A/B 完成（多窗口分屏显示全家桶：复刻主画面/HUD 特写/F3 文字/黑屏），阶段 C 输入桥接取消。
 HUD 特写历经 V3.11（截屏版）→V3.20（像素索引修复）→V3.21（纯层渲染）→V3.22-V3.24（元素白名单+内部链修复）
 →V3.25（精确重定向堵直画旁路）→V3.26（清理）→V3.27（裁剪加宽）。已推送 Gitee（a2511c5）。
+
+### V3.29：screen 镜像 GPU 直通两阶段（2026-10-11）
+
+**阶段一（默认启用）：PBO 异步读回**——替换 V3.28 的 Screenshot.takeScreenshot 同步路径：
+- 路径与 26.2 官方 `GlCommandEncoder.copyTextureToBuffer` 同构（javap 反编译实证：官方也是自建只读 FBO
+  attach 主 RT 颜色纹理 + glReadPixels 写 GL_PIXEL_PACK_BUFFER + queueFencedTask）
+- 双 PBO 交替：本帧发起 DMA（READ_FBO attach → glReadPixels → fence），下一 tick fence 完成后
+  map 拷入 stage 再上传窗口纹理——**主 context 零同步阻塞**，免 NativeImage 分配与 200 万像素 int→byte 循环
+- 消费不堵塞：每 tick 先上传上轮整帧再消费已完成 PBO，画面延迟仅 1-2 帧
+- 自适应回退：attach 失败/非 GL 后端/异常 → pboBroken 永久回退 V3.28 同步截图路径（snapshot 恒走同步路径）
+- 行序修正：glReadPixels 行 0=画面底部（GL 原序）→ 不翻转直接上传与 drawQuad UV(0,0)=窗口底部匹配正立；
+  旧路径 takeScreenshot 产物 NativeImage 行 0=画面顶部且 screen 路径未翻转（理论倒立的潜伏问题，PBO 路径自然修正）
+
+**阶段二（实验开关，默认关闭）：share context 零拷贝**——`-Dcodeblock.mirrorshare=true`：
+- 窗口创建时 glfwCreateWindow share=主窗口 handle（GL 共享对象命名空间）
+- 本窗口 context 里 glBlitFramebuffer（主 RT 颜色纹理 → 自建镜像纹理）GPU 直拷，零 CPU 读回零上传
+- 每 screenInterval 帧一次 blit + 每帧绘制；FBO 不完整/异常自动 shareBroken 回落阶段一
+- 历史风险（为何默认关）：AMD 驱动多上下文状态混乱（2026-09-13 崩溃史）+ 共享命名空间对象误删怪象——
+  现在对象生命周期严格（只删自己 glGen 的），待用户实机验证后考虑转正
+
+**顺手修复两个潜伏 bug**：
+1. destroy() 上下文错误：旧代码在 prevCtx（通常是主 ctx）里删窗口 context 的纹理 id → 若同 id 恰好
+   命中主 ctx 无关对象会误删 MC 纹理（部分历史"ID 污染"怪象的根源），现强制切本窗口 ctx 删自己资源
+2. 旧 create() 注释与实际不符（写反了 share 语义），更正并加实验开关说明
 
 后续可选方向：screen 镜像 GPU 直通优化（blit 替代截图读回，多窗口时更省 CPU）。
 
