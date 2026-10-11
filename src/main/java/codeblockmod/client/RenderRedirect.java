@@ -63,11 +63,16 @@ public final class RenderRedirect {
 
     /** 获取纯黑纹理视图（懒创建+尺寸跟随主窗口+每次调用清黑）。
      *  黑屏模式 blit 它到主窗口——完全不碰 mainRenderTarget。
-     *  ⚠️ usage 三处校验全给齐（javap GpuSurface/GlCommandEncoder + 两轮日志实锄）：
-     *  - TEXTURE_BINDING(4)：blitFromTexture 内部采样；
-     *  - COPY_SRC(2)：blitFromTexture 前置校验"presented to the screen"要求；
-     *  - RENDER_ATTACHMENT(8)：clearColorTexture 清黑要求（FBO attach 清屏）。
-     *  前两版分别只给 COPY_DST(❌反了)/只给 COPY_SRC(缺清屏权限)→每帧异常回退不黑。
+     *  ⚠️ usage 四标志全给（V3.33 全链字节码实锤，不再挤牙膏）：
+     *  - TEXTURE_BINDING(4)：blitFromTexture 内部 GL 采样；
+     *  - COPY_SRC(2)：GpuSurface.blitFromTexture 接口校验"presented to the screen"；
+     *  - COPY_DST(1)：CommandEncoder.clearColorTexture 接口校验（第三轮日志实锤 must have USAGE_COPY_DST）；
+     *  - RENDER_ATTACHMENT(8)：clearColorTexture 接口校验（第二轮日志实锤）。
+     *  校验全在接口层（CommandEncoder.verifyColorTexture / GpuSurface.blitFromTexture）；
+     *  GL 实现 GlCommandEncoder.clearColorTexture 本身无校验（FBO attach+clear）。
+     *  挤牙膏三轮的教训：V3.17=TEXTURE_BINDING|COPY_DST(5)→clear 挂 RENDER_ATTACHMENT；
+     *  V3.30b 删 COPY_DST 换 COPY_SRC(6)→还是挂 RENDER_ATTACHMENT；V3.32 补 RENDER_ATTACHMENT(14)
+     *  →挂 COPY_DST（COPY_DST 删早了！）；V3.33 四全给(15)——根因是从不一次性给全 usage。
      *  另：present 有"Must blit before presenting"硬校验——不能跳过 blit 纯不渲染，必须 blit 黑图。
      *  ⚠️ 旧方案是 blit 后 GL clear “当前绑定的 FBO”，但 26.2 的 blitFromTexture 是抽象 API，
      *  调用后 GL 绑定状态不可预期，实测清掉的是 mainRenderTarget 本身→
@@ -81,6 +86,7 @@ public final class RenderRedirect {
                 blackTex = device.createTexture(() -> "codeblockmod-black-screen",
                         com.mojang.blaze3d.textures.GpuTexture.USAGE_TEXTURE_BINDING
                                 | com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_SRC
+                                | com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_DST
                                 | com.mojang.blaze3d.textures.GpuTexture.USAGE_RENDER_ATTACHMENT,
                         com.mojang.blaze3d.GpuFormat.RGBA8_UNORM, Math.max(1, w), Math.max(1, h), 1, 1);
                 blackView = device.createTextureView(blackTex);
