@@ -140,13 +140,21 @@ public class net.minecraft.client.Minecraft {
 - `Screenshot.takeScreenshot(离屏RT)` 读回 → 裁剪 GUI 182×52 居中贴底 → 行序翻转（drawQuad UV(0,0) 在窗口底部）→ 小窗口纯黑底 + letterbox 显示
 - 与 V3.11-V3.20 截屏裁剪方案的区别：不再碰主画面像素 → 无世界画面、无 ESC 菜单蒙版、黑屏完全无关、透明背景纯 HUD 元素
 
-### 第四步：输入事件桥接
+### 第四步：输入事件桥接（已取消——与用户用法不符）
 
-| 子步 | 内容 | 难度 | 风险 |
-|------|------|------|------|
-| 4.1 | 为小窗口注册 GLFW 输入回调（key/cursor/mouse） | ⭐⭐ | 低 |
-| 4.2 | 桥接到 Minecraft 的 `KeyboardHandler`/`MouseHandler` | ⭐⭐⭐⭐ | 中 |
-| 4.3 | 焦点管理（哪个小窗口接收输入） | ⭐⭐⭐ | 中 |
+**用户实际用法：操作全在主窗口（键鼠都在主窗口），小窗口纯显示（分屏监视器）**。
+小窗口创建时即 focusable=false 不抢焦点不收输入，无需任何桥接。
+原设想的"对着小窗口玩"场景不存在，本板块整体作废。
+
+| 子步 | 内容 | 难度 | 风险 | 状态 |
+|------|------|------|------|------|
+| 4.1 | 为小窗口注册 GLFW 输入回调（key/cursor/mouse） | ⭐⭐ | 低 | ❌ 取消 |
+| 4.2 | 桥接到 Minecraft 的 `KeyboardHandler`/`MouseHandler` | ⭐⭐⭐⭐ | 中 | ❌ 取消 |
+| 4.3 | 焦点管理（哪个小窗口接收输入） | ⭐⭐⭐ | 中 | ❌ 取消 |
+
+（如未来需要：26.2 的 KeyboardHandler.keyPress(long,int,KeyEvent)/charTyped(long,CharacterEvent) 与
+MouseHandler.onButton(long,MouseButtonInfo,int)/onScroll/onMove 均为 private，事件对象 KeyEvent(key,scancode,modifiers)、
+CharacterEvent(codepoint) 是 public record，可构造——Mixin @Invoker 暴露即可转发，window 参数传主窗口 handle。）
 
 ---
 
@@ -164,7 +172,15 @@ public class net.minecraft.client.Minecraft {
 
 **阶段 C（高风险，完整重定向）**：
 7. 子步 2.2-2.4：直接在小窗口调 `renderLevel`（如果阶段 A 的 blit 方案不够）
-8. 子步 4.1-4.3：输入桥接
+8. ~~子步 4.1-4.3：输入桥接~~ ❌ 已取消（用户操作全在主窗口，小窗口纯显示）
+
+## 项目状态（2026-10-11，V3.27）
+
+阶段 A/B 完成（多窗口分屏显示全家桶：复刻主画面/HUD 特写/F3 文字/黑屏），阶段 C 输入桥接取消。
+HUD 特写历经 V3.11（截屏版）→V3.20（像素索引修复）→V3.21（纯层渲染）→V3.22-V3.24（元素白名单+内部链修复）
+→V3.25（精确重定向堵直画旁路）→V3.26（清理）→V3.27（裁剪加宽）。已推送 Gitee（a2511c5）。
+
+后续可选方向：screen 镜像 GPU 直通优化（blit 替代截图读回，多窗口时更省 CPU）。
 
 ---
 
