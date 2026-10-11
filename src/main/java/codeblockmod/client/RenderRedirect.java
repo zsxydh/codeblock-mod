@@ -72,7 +72,7 @@ public final class RenderRedirect {
                 com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
                 blackTex = device.createTexture(() -> "codeblockmod-black-screen",
                         com.mojang.blaze3d.textures.GpuTexture.USAGE_TEXTURE_BINDING
-                                | com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_DST,
+                                | com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_SRC,
                         com.mojang.blaze3d.GpuFormat.RGBA8_UNORM, Math.max(1, w), Math.max(1, h), 1, 1);
                 blackView = device.createTextureView(blackTex);
                 blackW = w; blackH = h;
