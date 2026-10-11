@@ -590,6 +590,14 @@ public class SecondWindowManager {
                 if (px != null && hw > 0 && hh > 0) {
                     uploadScreenBytes(px, hw, hh);
                 }
+            } else if (src.equals("inventory") || src.equals("pause")) {
+                // V3.31 界面镜像：帧中钩子已按类型门控捕获（背包界面开着才更新/暂停菜单开着才更新），
+                // 此处只消费缓存上传+letterbox 绘制；类型不匹配期间保留旧画面
+                byte[] px = screenCaptureOut;
+                int sw = screenCaptureW, sh = screenCaptureH;
+                if (px != null && sw > 0 && sh > 0) {
+                    uploadScreenBytes(px, sw, sh);
+                }
             } else if (src.equals("snapshot")) {
                 // 快照：当帧同步抓一帧后定格（displaySource 切回 ""，imgTex 保留继续显示）。
                 // 同步路径需拖动保护（glReadPixels 同步阻塞会卡主线程）。
@@ -662,13 +670,14 @@ public class SecondWindowManager {
             // ⚠️ 不手动 memFree(buf)：allocateDirect 由 GC cleaner 托管（防 jemalloc double-free）
         }
 
-        /** 按源类型选择绘制方式：hud=纯黑底 letterbox 保比例居中（HUD 层图像带透明背景），其他=铺满窗口。 */
+        /** 按源类型选择绘制方式：hud/inventory/pause=纯黑底 letterbox 保比例居中
+         *  （HUD 与界面层图像带透明背景），其他=铺满窗口。 */
         private void drawHudOrFullscreen(String src) {
             if (imgTex == 0) {
                 return;
             }
-            if (src.equals("hud")) {
-                // 纯黑背景：窗口平时不逐帧清屏，letterbox 空区不残留旧内容；透明 HUD 透出黑底
+            if (src.equals("hud") || src.equals("inventory") || src.equals("pause")) {
+                // 纯黑背景：窗口平时不逐帧清屏，letterbox 空区不残留旧内容；透明层透出黑底
                 GL11.glClearColor(0f, 0f, 0f, 1f);
                 GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
                 drawFittedQuad(imgTex, imgTexW, imgTexH);
@@ -677,14 +686,91 @@ public class SecondWindowManager {
             }
         }
 
-        /** 帧尾入队 HUD 层抓取（Mixin renderFrame RETURN 调用，主 context 已 current，渲染线程）。
-         *  节流（每 screenInterval 帧一次）+ 拖动跳过 + in-flight 防洪水。 */
+        /** 帧尾入队 HUD/界面层抓取（帧中 GuiExtractMixin RETURN / 帧尾 renderFrame RETURN 钩子调用，
+         *  主 context 已 current，渲染线程）。
+         *  节流（每 screenInterval 帧一次）+ in-flight 防洪水。V3.31 扩展：inventory/pause 走界面层管线。 */
         void frameEndQueueHudCapture() {
             String src = displaySource;
-            if (src == null || !src.equals("hud")) return;
-            if (isAnyWindowBeingDragged()) return;
+            if (src == null || src.isEmpty()) return;
+            boolean isHud = src.equals("hud");
+            boolean isInv = src.equals("inventory");
+            boolean isPause = src.equals("pause");
+            if (!isHud && !isInv && !isPause) return;
             if ((hudQueueCounter++ % Math.max(1, screenInterval)) != 0) return;
-            queueHudCapture();        }
+            if (isHud) {
+                queueHudCapture();
+            } else {
+                queueScreenCapture(isInv ? SCREEN_MATCH_INVENTORY : SCREEN_MATCH_PAUSE);
+            }
+        }
+
+        /** 入队界面层（Screen）捕获下载命令（帧中时机；主 context current）。
+         *  门控：当前打开的界面类型不匹配显示源 → 不抓（保留旧画面继续显示）。
+         *  读回全帧（ScreenLayerRenderer.screenRT 跟主画面尺寸），行序翻转成显示方向存缓存。 */
+        private void queueScreenCapture(int matchType) {
+            if (screenCapturePending) return;
+            screenCapturePending = true;
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc == null || mc.gui == null) {
+                screenCapturePending = false;
+                return;
+            }
+            net.minecraft.client.gui.screens.Screen s = mc.gui.screen();
+            if (s == null) {
+                screenCapturePending = false;
+                return;
+            }
+            boolean match;
+            if (matchType == SCREEN_MATCH_INVENTORY) {
+                match = s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+            } else {
+                match = s instanceof net.minecraft.client.gui.screens.PauseScreen;
+            }
+            if (!match) {
+                screenCapturePending = false;
+                return;
+            }
+            if (!codeblockmod.client.ScreenLayerRenderer.captureFrame(mc)) {
+                screenCapturePending = false;
+                return;
+            }
+            com.mojang.blaze3d.pipeline.RenderTarget rt = codeblockmod.client.ScreenLayerRenderer.screenRenderTarget();
+            if (rt == null) {
+                screenCapturePending = false;
+                return;
+            }
+            try {
+                net.minecraft.client.Screenshot.takeScreenshot(rt, (img) -> {
+                    try {
+                        int iw = img.getWidth(), ih = img.getHeight();
+                        int[] pix = img.getPixels();
+                        int bytes = pix.length * 4;
+                        if (screenCaptureOut == null || screenCaptureOut.length != bytes) {
+                            screenCaptureOut = new byte[bytes];
+                        }
+                        // 行序翻转（NativeImage 行0=顶部 → imgTex 约定行0=底部，drawQuad UV 匹配正立）+ 保留 alpha
+                        for (int y = 0; y < ih; y++) {
+                            int srcRow = (ih - 1 - y) * iw;
+                            for (int x = 0; x < iw; x++) {
+                                int argb = pix[srcRow + x];
+                                int o = (y * iw + x) * 4;
+                                screenCaptureOut[o]     = (byte) ((argb >>> 16) & 0xFF);
+                                screenCaptureOut[o + 1] = (byte) ((argb >>> 8) & 0xFF);
+                                screenCaptureOut[o + 2] = (byte) (argb & 0xFF);
+                                screenCaptureOut[o + 3] = (byte) ((argb >>> 24) & 0xFF);
+                            }
+                        }
+                        screenCaptureW = iw; screenCaptureH = ih;
+                    } finally {
+                        screenCapturePending = false;
+                        try { img.close(); } catch (Exception ignored) {}
+                    }
+                });
+            } catch (Exception e) {
+                screenCapturePending = false;
+                System.out.println("[CodeBlockMod] 界面层抓取异常: " + id + " -> " + e);
+            }
+        }
 
         /** 入队 HUD 层下载命令（帧中时机：Gui.extractRenderState RETURN 后、帧级资源活着；
          *  V3.23 起读回的是 HudLayerRenderer 的离屏透明 RT，不再截主画面）。
@@ -766,6 +852,15 @@ public class SecondWindowManager {
         private volatile boolean hudCapturePending = false;
         /** 帧中抓取节流计数（每 screenInterval 帧入队一次）。 */
         private int hudQueueCounter = 0;
+
+        // ===== V3.31：界面层（背包/暂停）抓取缓存 =====
+        /** 界面层抓取结果缓存（全帧 RGBA，行0=画面底部；复用防全帧 8MB/次 GC 压力）。 */
+        private byte[] screenCaptureOut = null;
+        private int screenCaptureW = 0, screenCaptureH = 0;
+        private volatile boolean screenCapturePending = false;
+        /** 门控类型常量：1=容器界面（背包/箱子/熔炉等 AbstractContainerScreen）；2=PauseScreen。 */
+        static final int SCREEN_MATCH_INVENTORY = 1;
+        static final int SCREEN_MATCH_PAUSE = 2;
 
         /** 抓主窗口画面（含 GUI 层）全帧 RGBA 字节（V3.28：不再 CPU 缩放，上传全帧纹理，
          *  绘制端 GL_LINEAR 硬件缩放铺满——砍掉每次抓屏 12 万像素的 CPU 最近邻采样循环；

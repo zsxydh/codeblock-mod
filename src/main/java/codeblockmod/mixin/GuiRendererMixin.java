@@ -28,7 +28,11 @@ abstract class GuiRendererMixin {
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/client/renderer/GameRenderer;mainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;"))
     private RenderTarget codeblockmod$redirectHudDrawTarget(GameRenderer gameRenderer) {
-        RenderTarget redirected = HudLayerRenderer.redirectTarget();
+        // V3.31：界面层（ScreenLayerRenderer）优先于 HUD 层（两者互斥使用：帧中钩子按显示源只跑一个）
+        RenderTarget redirected = codeblockmod.client.ScreenLayerRenderer.redirectTarget();
+        if (redirected == null) {
+            redirected = HudLayerRenderer.redirectTarget();
+        }
         return redirected != null ? redirected : gameRenderer.mainRenderTarget();
     }
 }
