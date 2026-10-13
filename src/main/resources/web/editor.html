@@ -137,6 +137,7 @@
     <button id="clear">清空</button>
     <button id="openBrowser">🌐 在浏览器打开</button>
     <button id="detectScreen">🔍 检测当前界面</button>
+    <button id="regionSelect">🔲 框选区域</button>
     <button id="openJava">📄 用默认应用打开 Java 代码</button>
     <button id="openFolder">📂 打开代码文件夹</button>
     <span class="hint" id="info"></span>
@@ -1879,6 +1880,16 @@ Blockly.common.defineBlocksWithJsonArray([
     "tooltip": "复刻任意打开的界面到该小窗口。填界面类名（忽略大小写，Screen 后缀可省略），如：SignEditScreen（告示牌编辑）、CraftingScreen（工作台）、ChatScreen（聊天栏）、BookEditScreen（成书编辑）。打开匹配界面时小窗实时显示（等比黑底居中），关闭后定格最后一帧（同背包/暂停界面复制行为）。"
   },
   {
+    "type": "cb_region_warp",
+    "message0": "区域扭曲 编号%1 四角坐标%2",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_input", "name": "WARP", "text": "" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "四角扭曲：把『复刻屏幕区域』的画面扭成任意四边形（与框选工具栏「扭曲」效果一致）。格式：左上X,左上Y,右上X,右上Y,右下X,右下Y,左下X,左下Y（屏幕像素，逗号分隔8个数）。填空=清除扭曲恢复矩形。推荐用顶栏「🔲 框选区域」拖出来自动回填，不必手填。"
+  },
+  {
     "type": "cb_get_f3_text",
     "message0": "获取F3文字",
     "output": "String",
@@ -2736,6 +2747,11 @@ javaGenerator.forBlock = {
       return "ctx.setSuppressMainRender(" + on + ");\n";
     }
   },
+  "cb_region_warp": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var warp = String(block.getFieldValue("WARP") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').trim();
+    return "ctx.setWindowRegionWarp(" + id + ", \"" + warp + "\");\n";
+  },
   "cb_get_f3_text": function (block) {
     return "ctx.getF3Text()";
   },
@@ -2765,8 +2781,7 @@ javaGenerator.forBlock = {
     var interval = javaGenerator.valueToCode(block, "INTERVAL", JAVA_ORDER.ATOMIC) || "10";
     return "ctx.setWindowRegion(" + id + ", (int)(" + x + "), (int)(" + y + "), (int)(" + w + "), (int)(" + h + "), (int)(" + interval + "));\n";
   },
-  "cb_region_effect": function (block) {
-    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+  "cb_region_effect": function (block) {    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     var rot = block.getFieldValue("ROT") || "0";
     var mirror = block.getFieldValue("MIRROR") || "0";
     if (rot === "MANUAL") {
@@ -3071,6 +3086,7 @@ var toolbox = {
       { "kind": "block", "type": "cb_suppress_render" },
       { "kind": "block", "type": "cb_region_mirror" },
       { "kind": "block", "type": "cb_region_effect" },
+      { "kind": "block", "type": "cb_region_warp" },
       { "kind": "block", "type": "cb_custom_screen_mirror" },
       { "kind": "block", "type": "cb_get_f3_text" },
       { "kind": "block", "type": "cb_window_show_f3" },
@@ -3412,13 +3428,146 @@ document.getElementById("openJava").onclick = function () {
     fetch("/openFolder").catch(function () {});
   };
   document.getElementById("detectScreen").onclick = function () {
-    // V3.35：检测当前 MC 打开的界面（类名+所属模组，配合「复刻界面」积木查类名），结果显示在控制台
+    // V3.35：检测全部界面类（类名+所属模组，配合「复刻界面」积木查类名），结果显示在控制台
     fetch("/api/screenInfo").then(function (r) { return r.text(); }).then(function (t) {
       showConsole(t, false);
     }).catch(function (e) {
       showConsole("检测请求失败（MC 未运行或 LocalServer 不可达）: " + e, true);
     });
   };
+  document.getElementById("regionSelect").onclick = function () {
+    // V3.35：交互式框选——MC 窗口置前，微信式拖框+控制点+工具栏；完成后自动回填积木参数
+    setStatus("请求框选…（请切换到游戏窗口操作）");
+    fetch("/regionSelect/start").then(function () {
+      startRegionPoll(0);
+    }).catch(function (e) {
+      setStatus("框选请求失败（MC 未启动或编辑器不在本机）: " + e, true);
+    });
+  };
+  var regionPollIdle = 0;
+  function startRegionPoll() {
+    regionPollIdle = 0;
+    pollRegionStatus();
+  }
+  function pollRegionStatus() {
+    fetch("/regionSelect/status").then(function (r) { return r.json(); }).then(function (j) {
+      if (j.state === "selecting") {
+        regionPollIdle = 0;
+        setStatus("框选中…（在 MC 里拖动选区）");
+        setTimeout(pollRegionStatus, 250);
+        return;
+      }
+      if (j.state === "done") {
+        applyRegionResult(j);
+        setStatus("框选完成并已回填: " + j.x + "," + j.y + " " + j.w + "x" + j.h
+ + (j.warp ? "（含扭曲）" : ""));
+        showConsole("框选完成：X=" + j.x + " Y=" + j.y + " 宽=" + j.w + " 高=" + j.h
+          + " 旋转=" + (j.rot * 90) + "° 镜像=" + (j.mirror === 1 ? "左右" : j.mirror === 2 ? "上下" : "无")
+          + (j.warp ? "\n扭曲四角: " + j.warp : "")
+          + "\n参数已回填到「复刻屏幕区域」相关积木（选中优先，否则第一个，没有则自动新建）。", false);
+        return;
+      }
+      if (j.state === "canceled") {
+        setStatus("框选已取消");
+        return;
+      }
+      // idle：start 可能尚未生效，等几轮
+      regionPollIdle++;
+      if (regionPollIdle < 10) {
+        setTimeout(pollRegionStatus, 300);
+      } else {
+        setStatus("框选未开始（MC 可能不在运行）", true);
+      }
+    }).catch(function () {
+      setTimeout(pollRegionStatus, 600);
+    });
+  }
+  /** 给积木的数字 input 挂/改数字积木；已有非数字积木则不动它。 */
+  function setNumInput(block, name, val) {
+    try {
+      var existing = block.getInputTargetBlock(name);
+      if (existing) {
+        if (existing.type === "math_number") {
+          existing.setFieldValue(String(val), "NUM");
+          return;
+        }
+        return; // 用户连了变量/公式——不覆盖
+      }
+      var nb = ws.newBlock("math_number");
+      nb.setFieldValue(String(val), "NUM");
+      var input = block.getInput(name);
+      if (input && input.connection) {
+        input.connection.connect(nb.outputConnection);
+        if (nb.initSvg) nb.initSvg();
+        if (nb.render) nb.render();
+      } else {
+        nb.dispose(false);
+      }
+    } catch (e) { console.error("setNumInput", e); }
+  }
+  /** 找积木：选中优先→第一个→null。 */
+  function findBlock(type) {
+    try {
+      var sel = Blockly.getSelected ? Blockly.getSelected() : null;
+      if (sel && (sel.type === type)) return sel;
+      var all = ws.getAllBlocks(false);
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].type === type) return all[i];
+      }
+    } catch (e) {}
+    return null;
+  }
+  /** 框选结果回填积木：区域积木（X/Y/W/H）+ 效果积木（ROT/MIRROR）+ 扭曲积木（CSV，非空时）。 */
+  function applyRegionResult(j) {
+    var reg = findBlock("cb_region_mirror");
+    if (!reg) {
+      reg = ws.newBlock("cb_region_mirror");
+      reg.moveBy(80, 40);
+      if (reg.initSvg) reg.initSvg();
+      if (reg.render) reg.render();
+    }
+    setNumInput(reg, "X", j.x);
+    setNumInput(reg, "Y", j.y);
+    setNumInput(reg, "W", j.w);
+    setNumInput(reg, "H", j.h);
+    if (j.rot > 0 || j.mirror > 0) {
+      var eff = findBlock("cb_region_effect");
+      if (!eff) {
+        eff = ws.newBlock("cb_region_effect");
+        // 尾部连接到区域积木后
+        try {
+          if (reg.nextConnection && eff.previousConnection) {
+            reg.nextConnection.connect(eff.previousConnection);
+          } else {
+            eff.moveBy(120, 140);
+          }
+        } catch (e) { eff.moveBy(120, 140); }
+        if (eff.initSvg) eff.initSvg();
+        if (eff.render) eff.render();
+      }
+      eff.setFieldValue(String(j.rot), "ROT");
+      eff.setFieldValue(String(j.mirror), "MIRROR");
+    }
+    if (j.warp) {
+      var warp = findBlock("cb_region_warp");
+      if (!warp) {
+        warp = ws.newBlock("cb_region_warp");
+        try {
+          if (reg.nextConnection && warp.previousConnection) {
+            // 链上可能已挂效果积木：附加到最末
+            var tail = reg;
+            while (tail.getNextBlock()) tail = tail.getNextBlock();
+            tail.nextConnection.connect(warp.previousConnection);
+          } else {
+            warp.moveBy(120, 180);
+          }
+        } catch (e) { warp.moveBy(120, 180); }
+        if (warp.initSvg) warp.initSvg();
+        if (warp.render) warp.render();
+      }
+      warp.setFieldValue(String(j.warp), "WARP");
+    }
+  }
 document.getElementById("renameBtn").onclick = function () {
   var oldId = currentId();
   var newName = document.getElementById("renameInput").value.trim();

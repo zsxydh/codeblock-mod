@@ -114,6 +114,9 @@ public class SecondWindowManager {
         volatile int regionX = 0, regionY = 0, regionW = 320, regionH = 240; // 框选区域（屏幕像素坐标，左上原点，与 GUI 一致）
         volatile float effectRotationDeg = 0f; // 旋转角度（度，顺时针；V3.35 任意角度，旧 0-3 步进归一到此）
         volatile int effectMirror = 0;   // 镜像：0=无, 1=左右, 2=上下
+        /** V3.35 四角扭曲：8 值屏幕像素坐标（顺时针 LT/RT/RB/LB，即 warpPts[0,1]=左上、[2,3]=右上、[4,5]=右下、[6,7]=左下）。
+ *  null=无扭曲；显示时窗口内顶点位置 = 窗口四角 + 扭曲点相对选框四角的偏移（按窗口/区域比例缩放）——与框选预览视觉一致。 */
+        volatile int[] regionWarp = null;
         volatile String customScreenName = ""; // custom 显示源：目标界面类简单名（忽略大小写；Screen 后缀可省略）
 
         // 主线程代做标志：脚本在后台线程调用 close/move 时只设标志，主线程 tickAll 代做 GLFW（防跨线程 FATAL/静默失败）
@@ -148,11 +151,30 @@ public class SecondWindowManager {
             this.effectMirror = mirror;
         }
 
-        /** V3.34：设置 custom 显示源（任意界面复制）：界面类简单名+抓帧间隔。 */
+        /** V3.35：设置任意界面显示源：界面类简单名匹配（忽略大小写；Screen 后缀可省略）+抓帧间隔。 */
         void setCustomScreen(String name, int interval) {
             this.customScreenName = (name == null) ? "" : name.trim();
             this.screenInterval = interval > 0 ? interval : 10;
             this.displaySource = "custom";
+        }
+
+        /** V3.35：设置四角扭曲（CSV "x1,y1,x2,y2,..." 顺时针 LT/RT/RB/LB，屏幕像素坐标）；
+ *  空串/null 清除扭曲。非 8 值或非法输入清除（容错）。自动切 region 显示源（若未开启）。 */
+        void setRegionWarp(String csv) {
+            int[] pts = new int[8];
+            if (csv == null) { this.regionWarp = null; return; }
+            String t = csv.trim();
+            if (t.isEmpty()) { this.regionWarp = null; return; }
+            String[] parts = t.split(",");
+            if (parts.length != 8) { this.regionWarp = null; return; }
+            try {
+                for (int i = 0; i < 8; i++) pts[i] = Integer.parseInt(parts[i].trim());
+            } catch (NumberFormatException e) {
+                this.regionWarp = null;
+                return;
+            }
+            this.regionWarp = pts;
+            if (!"region".equals(this.displaySource)) this.displaySource = "region";
         }
 
         /** 请求销毁（主线程代做）。跨线程安全：只设标志。 */
@@ -488,6 +510,63 @@ public class SecondWindowManager {
             drawQuad(texId, hw, hh);
         }
 
+        /** V3.35：扭曲分支自绘（独立方法，区域已裁剪传入）：窗口四角+偏移缩放→NDC 四顶点，UV=选框四角配对。 */
+
+        private void drawWarpedQuad(int texId, int rw, int rh, int rx, int ry) {
+            int[] wp = regionWarp;
+            if (wp == null || texId == 0 || imgTexW <= 0 || imgTexH <= 0) return;
+            float winW = Math.max(1, width), winH = Math.max(1, height);
+            // 选框四角基准（屏幕像素，顺时针 LT RT RB LB）
+            float bx = rx, by = ry, bx2 = rx + rw, by2 = ry + rh;
+            float[][] baseWin = {{0, 0}, {winW, 0}, {winW, winH}, {0, winH}}; // 与 LT/RT/RB/LB 对应的窗口像素位置
+            float[][] baseSel = {{bx, by}, {bx2, by}, {bx2, by2}, {bx, by2}};
+            // NDC 四顶点
+            float[] nx = new float[4], ny = new float[4];
+            for (int i = 0; i < 4; i++) {
+                float px = baseWin[i][0] + (wp[i * 2] - baseSel[i][0]) * (winW / rw);
+                float py = baseWin[i][1] + (wp[i * 2 + 1] - baseSel[i][1]) * (winH / rh);
+                nx[i] = px / winW * 2f - 1f;
+                ny[i] = 1f - py / winH * 2f;
+            }
+            // UV：选框四角 → 纹理（行0=底部，v0=区域底、v1=区域顶）；LT=(u0,v1) RT=(u1,v1) RB=(u1,v0) LB=(u0,v0)
+            float u0 = rx / (float) imgTexW;
+            float u1 = (rx + rw) / (float) imgTexW;
+            float v0 = (imgTexH - ry - rh) / (float) imgTexH;
+            float v1 = (imgTexH - ry) / (float) imgTexH;
+            ensureQuadPipeline();
+            if (textShader == 0 || textVao == 0) return;
+            GL11.glClearColor(0f, 0f, 0f, 1f);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            // TRIANGLE_STRIP 序：LB RB LT RT → 索引 3,2,0,1（LT=0 RT=1 RB=2 LB=3）
+            float[][] uvs = {{u0, v1}, {u1, v1}, {u1, v0}, {u0, v0}}; // LT RT RB LB
+            int[] order = {3, 2, 0, 1}; // LB RB LT RT
+            float[] quad = new float[16];
+            for (int i = 0; i < 4; i++) {
+                int j = order[i];
+                quad[i * 4] = nx[j];
+                quad[i * 4 + 1] = ny[j];
+                quad[i * 4 + 2] = uvs[j][0];
+                quad[i * 4 + 3] = uvs[j][1];
+            }
+            ByteBuffer qb = ByteBuffer.allocateDirect(quad.length * 4).order(ByteOrder.nativeOrder());
+            for (float f : quad) qb.putFloat(f);
+            qb.flip();
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, textVbo);
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, qb, GL15.GL_DYNAMIC_DRAW);
+            GL20.glUseProgram(textShader);
+            int uTex = GL20.glGetUniformLocation(textShader, "uTex");
+            GL20.glUniform1i(uTex, 0);
+            GL30.glBindVertexArray(textVao);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glDrawArrays(GL11.GL_TRIANGLE_STRIP, 0, 4);
+            GL30.glBindVertexArray(0);
+            GL20.glUseProgram(0);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        }
+
         /** 绘制带纹理的 NDC 四边形（halfW/halfH=1 为铺满窗口）。
          *  每次重写 VBO 数据（GL_DYNAMIC_DRAW）：HUD letterbox 与文字铺满共用同一 VBO，靠每次写入保证不串。 */
         private void drawQuad(int texId, float halfW, float halfH) {
@@ -539,6 +618,12 @@ public class SecondWindowManager {
             float u1 = (rx + rw) / (float) imgTexW;
             float v0 = (imgTexH - ry - rh) / (float) imgTexH; // 区域底边（屏幕 y+rh 处）
             float v1 = (imgTexH - ry) / (float) imgTexH;      // 区域顶边（屏幕 y 处）
+            // V3.35 扭曲模式：四角点直接决定窗口内顶点位置（忽略旋转/镜像，避免语义叠加混乱）；
+            // 偏移缩放与框选预览视觉一致：窗口内位置 = 窗口四角 + (扭曲点-选框四角偏移)×(窗口尺寸/区域尺寸)
+            if (regionWarp != null) {
+                drawWarpedQuad(texId, rw, rh, rx, ry);
+                return;
+            }
             // 镜像（先镜像后旋转，UV 轴翻转）
             if (effectMirror == 1) { float t = u0; u0 = u1; u1 = t; }
             else if (effectMirror == 2) { float t = v0; v0 = v1; v1 = t; }
@@ -1675,6 +1760,14 @@ public class SecondWindowManager {
         ConfigurableWindow cw = windows.get(id);
         if (cw != null) {
             cw.setCustomScreen(screenName, interval);
+        }
+    }
+
+    /** V3.35：设置四角扭曲（CSV "x1,y1,...,x4,y4" 顺时针 LT/RT/RB/LB，屏幕像素）；空串清除。 */
+    public void setWindowRegionWarp(String id, String warpCsv) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) {
+            cw.setRegionWarp(warpCsv);
         }
     }
 

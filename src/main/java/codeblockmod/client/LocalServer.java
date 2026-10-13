@@ -191,6 +191,54 @@ public class LocalServer {
                 text = "检测失败（主线程繁忙或超时）: " + t;
             }
             send(out, 200, "text/plain; charset=utf-8", text.getBytes(StandardCharsets.UTF_8));
+        } else if (path.equals("/regionSelect/start")) {
+            // V3.35 编辑器「框选区域」：MC 窗口置前并开框选界面。回显 start 状态由 /regionSelect/status 查询。
+            Minecraft.getInstance().execute(() -> {
+                try {
+                    Minecraft mc = Minecraft.getInstance();
+                    codeblockmod.client.RegionSelectSession.begin();
+                    ForegroundHelper.bringToFront(mc.getWindow().handle());
+                } catch (Throwable ignored) {
+                }
+                Minecraft.getInstance().setScreenAndShow(new codeblockmod.client.RegionSelectScreen());
+            });
+            send(out, 200, "text/plain; charset=utf-8", "OK".getBytes(StandardCharsets.UTF_8));
+        } else if (path.equals("/regionSelect/status")) {
+            // 框选状态轮询：selecting/done(带参数)/canceled/idle
+            String json;
+            codeblockmod.client.RegionSelectSession.State st = codeblockmod.client.RegionSelectSession.get();
+            switch (st) {
+                case SELECTING:
+                    json = "{\"state\":\"selecting\"}";
+                    break;
+                case DONE: {
+                    int[] wp = codeblockmod.client.RegionSelectSession.warp;
+                    StringBuilder w = new StringBuilder();
+                    if (wp != null) {
+                        for (int i = 0; i < 8; i++) {
+                            if (i > 0) w.append(',');
+                            w.append(wp[i]);
+                        }
+                    }
+                    json = "{\"state\":\"done\",\"x\":" + codeblockmod.client.RegionSelectSession.x
+                            + ",\"y\":" + codeblockmod.client.RegionSelectSession.y
+                            + ",\"w\":" + codeblockmod.client.RegionSelectSession.w
+                            + ",\"h\":" + codeblockmod.client.RegionSelectSession.h
+                            + ",\"rot\":" + codeblockmod.client.RegionSelectSession.rot
+                            + ",\"mirror\":" + codeblockmod.client.RegionSelectSession.mirror
+                            + ",\"warp\":" + jsonStringLit(w.toString()) + "}";
+                    codeblockmod.client.RegionSelectSession.reset(); // 读走即复位（下次 start 全新会话）
+                    break;
+                }
+                case CANCELED:
+                    json = "{\"state\":\"canceled\"}";
+                    codeblockmod.client.RegionSelectSession.reset();
+                    break;
+                default:
+                    json = "{\"state\":\"idle\"}";
+                    break;
+            }
+            send(out, 200, "application/json; charset=utf-8", json.getBytes(StandardCharsets.UTF_8));
         } else if (path.equals("/rename")) {
             // 编辑器改名：id=旧名，name=新名；在客户端线程转服务端执行（需访问世界与文件）
             final String rid = queryParam(query, "id");

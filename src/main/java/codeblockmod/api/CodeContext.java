@@ -486,6 +486,10 @@ public interface CodeContext {
      *  打开匹配界面时小窗实时复刻（等比黑底居中），关闭后定格最后一帧。 */
     void setWindowCustomScreen(String id, String screenName, int frameInterval);
 
+    /** V3.35：设置四角扭曲：CSV "x1,y1,x2,y2,x3,y3,x4,y4"（顺时针 左上/右上/右下/左下，屏幕像素坐标）。
+     *  与框选工具栏「扭曲」效果一致；空串清除扭曲恢复矩形。 */
+    void setWindowRegionWarp(String id, String warpCsv);
+
     /**
      * 获取当前 F3 调试文本（左列+右列合并，\n 分隔）。F3 未开返回空字符串。
      * 用于在独立小窗口显示 F3 文字（配合 setSecondWindowText）。

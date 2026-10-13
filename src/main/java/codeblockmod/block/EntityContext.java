@@ -1230,6 +1230,12 @@ public class EntityContext implements CodeContext {
     }
 
     @Override
+    public void setWindowRegionWarp(String id, String warpCsv) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowRegionWarp(id, warpCsv);
+    }
+
+    @Override
     public boolean isWindowSuppressed(String id) {
         checkInterrupted();
         return codeblockmod.client.CodeBlockModClient.isWindowSuppressed(id);
