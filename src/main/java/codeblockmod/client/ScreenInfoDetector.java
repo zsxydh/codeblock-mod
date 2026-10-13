@@ -92,7 +92,16 @@ public final class ScreenInfoDetector {
                 if ("java".equals(id) || "fabricloader".equals(id)) continue;
                 boolean isMc = "minecraft".equals(id);
                 // 跳过纯库类模组（fabric-api 各子包等）减少噪音？——不跳，模组界面可能藏在任何包
-                for (Path root : m.getOrigin().getPaths()) {
+                // ⚠️ ModOrigin 按 kind 分发：PATH（jar/目录）才有 getPaths()；
+                // NESTED（jar 内嵌 jar，fabric 旧版嵌套）会抛 UnsupportedOperationException——跳过；
+                // NESTSED_ENTRY 由宿主 PATH 容器自身覆盖。
+                java.util.List<Path> roots;
+                try {
+                    roots = m.getOrigin().getPaths();
+                } catch (UnsupportedOperationException nested) {
+                    continue;
+                }
+                for (Path root : roots) {
                     java.util.List<String> classNames = listClassNames(root);
                     for (String cn : classNames) {
                         try {
