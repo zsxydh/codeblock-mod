@@ -620,6 +620,11 @@ public class CodeBlockModClient implements ClientModInitializer {
         SecondWindowManager.getInstance().setWindowRegionEffect(id, rotation, mirror);
     }
 
+    /** V3.35：设置区域显示效果（任意角度）：degrees 顺时针度数（任意浮点值，自动归一）；mirror 同上。 */
+    public static void setSecondWindowRegionEffectDeg(String id, float degrees, int mirror) {
+        SecondWindowManager.getInstance().setWindowRegionEffectDeg(id, degrees, mirror);
+    }
+
     /** V3.34：设置任意界面显示源：界面类简单名匹配（忽略大小写，Screen 后缀可省略），关闭界面后定格。 */
     public static void setSecondWindowCustomScreen(String id, String screenName, int frameInterval) {
         SecondWindowManager.getInstance().setWindowCustomScreen(id, screenName, frameInterval);

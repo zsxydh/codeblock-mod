@@ -478,6 +478,10 @@ public interface CodeContext {
     /** V3.34：设置区域显示效果：rotation 0/1/2/3=0°/90°/180°/270°顺时针；mirror 0=无 1=左右 2=上下。 */
     void setWindowRegionEffect(String id, int rotation, int mirror);
 
+    /** V3.35：设置区域显示效果（任意角度）：degrees 顺时针度数（任意浮点值，自动归一到 0-360）；mirror 同上。
+     *  顶点旋转实现，0/90/180/270 与步进版语义一致；旋转后越界部分自动等比缩小适配窗口。 */
+    void setWindowRegionEffectDeg(String id, float degrees, int mirror);
+
     /** V3.34：设置任意界面显示源：界面类简单名匹配（忽略大小写，Screen 后缀可省略），
      *  打开匹配界面时小窗实时复刻（等比黑底居中），关闭后定格最后一帧。 */
     void setWindowCustomScreen(String id, String screenName, int frameInterval);

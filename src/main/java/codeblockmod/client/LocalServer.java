@@ -173,6 +173,24 @@ public class LocalServer {
             // 编辑器「打开代码文件夹」按钮：在文件管理器打开程序目录
             Minecraft.getInstance().execute(() -> CodeBlockModClient.openFolder());
             send(out, 200, "text/plain; charset=utf-8", "OK".getBytes(StandardCharsets.UTF_8));
+        } else if (path.equals("/api/screenInfo")) {
+            // 编辑器「检测当前界面」按钮：返回当前 Screen 类名+所属模组（配合「复刻界面」积木查类名）。
+            // 检测须在主线程（读 MC 状态），execute+Future 同步等待，2s 超时兜底（主线程卡死时不挂 HTTP 线程）。
+            String text;
+            try {
+                java.util.concurrent.CompletableFuture<String> fut = new java.util.concurrent.CompletableFuture<>();
+                Minecraft.getInstance().execute(() -> {
+                    try {
+                        fut.complete(codeblockmod.client.ScreenInfoDetector.detect());
+                    } catch (Throwable t) {
+                        fut.complete("检测失败: " + t);
+                    }
+                });
+                text = fut.get(2, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Throwable t) {
+                text = "检测失败（主线程繁忙或超时）: " + t;
+            }
+            send(out, 200, "text/plain; charset=utf-8", text.getBytes(StandardCharsets.UTF_8));
         } else if (path.equals("/rename")) {
             // 编辑器改名：id=旧名，name=新名；在客户端线程转服务端执行（需访问世界与文件）
             final String rid = queryParam(query, "id");

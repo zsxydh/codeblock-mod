@@ -1218,6 +1218,12 @@ public class EntityContext implements CodeContext {
     }
 
     @Override
+    public void setWindowRegionEffectDeg(String id, float degrees, int mirror) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowRegionEffectDeg(id, degrees, mirror);
+    }
+
+    @Override
     public void setWindowCustomScreen(String id, String screenName, int frameInterval) {
         checkInterrupted();
         codeblockmod.client.CodeBlockModClient.setSecondWindowCustomScreen(id, screenName, frameInterval);

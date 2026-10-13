@@ -112,7 +112,7 @@ public class SecondWindowManager {
         // region：复用 screen 的 PBO 完整画面读回，绘制时按区域 UV 裁剪（改区域零额外抓帧成本）；
         // 效果（旋转/镜像）为 UV/顶点变换，零渲染开销。扭曲（四角变形）留 V3.35 交互框选一起做。
         volatile int regionX = 0, regionY = 0, regionW = 320, regionH = 240; // 框选区域（屏幕像素坐标，左上原点，与 GUI 一致）
-        volatile int effectRotation = 0; // 旋转：0=0°, 1=90°顺时针, 2=180°, 3=270°
+        volatile float effectRotationDeg = 0f; // 旋转角度（度，顺时针；V3.35 任意角度，旧 0-3 步进归一到此）
         volatile int effectMirror = 0;   // 镜像：0=无, 1=左右, 2=上下
         volatile String customScreenName = ""; // custom 显示源：目标界面类简单名（忽略大小写；Screen 后缀可省略）
 
@@ -136,9 +136,15 @@ public class SecondWindowManager {
             this.displaySource = "region";
         }
 
-        /** V3.34：设置 region 显示效果：rotation 0-3=0°/90°/180°/270°顺时针；mirror 0=无 1=左右 2=上下。 */
+        /** V3.34：设置 region 显示效果（步进兼容版）：rotation 0-3=0°/90°/180°/270°顺时针；mirror 0=无 1=左右 2=上下。 */
         void setRegionEffect(int rotation, int mirror) {
-            this.effectRotation = ((rotation % 4) + 4) % 4;
+            this.effectRotationDeg = (((rotation % 4) + 4) % 4) * 90f;
+            this.effectMirror = mirror;
+        }
+
+        /** V3.35：设置 region 显示效果（任意角度）：degrees 顺时针度数（任意值，自动归一到 0-360）；mirror 同上。 */
+        void setRegionEffectDeg(float degrees, int mirror) {
+            this.effectRotationDeg = ((degrees % 360f) + 360f) % 360f;
             this.effectMirror = mirror;
         }
 
@@ -533,39 +539,37 @@ public class SecondWindowManager {
             float u1 = (rx + rw) / (float) imgTexW;
             float v0 = (imgTexH - ry - rh) / (float) imgTexH; // 区域底边（屏幕 y+rh 处）
             float v1 = (imgTexH - ry) / (float) imgTexH;      // 区域顶边（屏幕 y 处）
-            // 镜像（先镜像后旋转）
+            // 镜像（先镜像后旋转，UV 轴翻转）
             if (effectMirror == 1) { float t = u0; u0 = u1; u1 = t; }
             else if (effectMirror == 2) { float t = v0; v0 = v1; v1 = t; }
-            // 旋转（顺时针）：重排四角 UV。基础角标：LB=(u0,v0) RB=(u1,v0) LT=(u0,v1) RT=(u1,v1)
-            float lbU, lbV, rbU, rbV, ltU, ltV, rtU, rtV;
-            switch (effectRotation) {
-                case 1: // 90°顺时针：窗口左下=区域左上
-                    lbU=u0; lbV=v1; rbU=u0; rbV=v0; ltU=u1; ltV=v1; rtU=u1; rtV=v0; break;
-                case 2: // 180°
-                    lbU=u1; lbV=v1; rbU=u0; rbV=v1; ltU=u1; ltV=v0; rtU=u0; rtV=v0; break;
-                case 3: // 270°顺时针
-                    lbU=u1; lbV=v0; rbU=u1; rbV=v1; ltU=u0; ltV=v0; rtU=u0; rtV=v1; break;
-                default: // 0°
-                    lbU=u0; lbV=v0; rbU=u1; rbV=v0; ltU=u0; ltV=v1; rtU=u1; rtV=v1; break;
-            }
-            // letterbox：按旋转后的区域宽高比最大化居中
+            // 旋转（V3.35：任意角度顶点旋转，替代旧 UV 角标重排——0/90/180/270 为特例，语义不变：画面顺时针）。
+            // 位置顶点绕窗口中心旋转 θ，UV 角标不动；letterbox 先按区域宽高比最大化，再按旋转后包围盒缩到窗口内。
+            float deg = ((effectRotationDeg % 360f) + 360f) % 360f;
+            double rad = Math.toRadians(deg);
+            float rc = (float) Math.cos(rad), rs = (float) Math.sin(rad);
             float winW = Math.max(1, width), winH = Math.max(1, height);
-            float regionAR = (effectRotation == 1 || effectRotation == 3) ? rh / (float) rw : rw / (float) rh;
-            float winAR = winW / winH;
-            float hw, hh;
-            if (winAR > regionAR) { hh = 1f; hw = regionAR / winAR; }
-            else { hw = 1f; hh = winAR / regionAR; }
+            float k = Math.min(winW / rw, winH / rh);         // 保比例最大化（像素）
+            float wPx = rw * k, hPx = rh * k;
+            float ac = Math.abs(rc), as = Math.abs(rs);
+            float bw = wPx * ac + hPx * as, bh = wPx * as + hPx * ac; // 旋转后包围盒
+            float fit = Math.min(Math.min(winW / bw, winH / bh), 1f);   // ≤1：只在越界时缩小（不越界不放大）
+            wPx *= fit; hPx *= fit;
+            float hw = wPx / winW, hh = hPx / winH;
             ensureQuadPipeline();
             if (textShader == 0 || textVao == 0) return;
             // 黑底：letterbox 空区不残留旧内容
             GL11.glClearColor(0f, 0f, 0f, 1f);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
-            float[] quad = {
-                -hw, -hh, lbU, lbV,
-                 hw, -hh, rbU, rbV,
-                -hw,  hh, ltU, ltV,
-                 hw,  hh, rtU, rtV
-            };
+            float[] pos = {-hw, -hh, hw, -hh, -hw, hh, hw, hh};
+            float[] uv = {u0, v0, u1, v0, u0, v1, u1, v1};
+            float[] quad = new float[16];
+            for (int i = 0; i < 4; i++) {
+                float x = pos[i * 2], y = pos[i * 2 + 1];
+                quad[i * 4] = x * rc - y * rs;   // 绕窗口中心旋转 θ
+                quad[i * 4 + 1] = x * rs + y * rc;
+                quad[i * 4 + 2] = uv[i * 2];
+                quad[i * 4 + 3] = uv[i * 2 + 1];
+            }
             ByteBuffer qb = ByteBuffer.allocateDirect(quad.length * 4).order(ByteOrder.nativeOrder());
             for (float f : quad) qb.putFloat(f);
             qb.flip();
@@ -1653,6 +1657,15 @@ public class SecondWindowManager {
         ConfigurableWindow cw = windows.get(id);
         if (cw != null) {
             cw.setRegionEffect(rotation, mirror);
+        }
+    }
+
+    /** V3.35：设置区域显示效果（任意角度）：degrees 顺时针度数（任意浮点值）；mirror 0=无 1=左右 2=上下。
+     *  顶点旋转实现，0/90/180/270 与步进版语义一致；旋转越界自动等比缩小适配窗口。 */
+    public void setWindowRegionEffectDeg(String id, float degrees, int mirror) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) {
+            cw.setRegionEffectDeg(degrees, mirror);
         }
     }
 

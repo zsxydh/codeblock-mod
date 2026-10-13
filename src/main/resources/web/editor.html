@@ -136,6 +136,7 @@
     <button id="source">编辑源码</button>
     <button id="clear">清空</button>
     <button id="openBrowser">🌐 在浏览器打开</button>
+    <button id="detectScreen">🔍 检测当前界面</button>
     <button id="openJava">📄 用默认应用打开 Java 代码</button>
     <button id="openFolder">📂 打开代码文件夹</button>
     <span class="hint" id="info"></span>
@@ -146,7 +147,7 @@
   <div id="blockly"></div>
   <div id="status">就绪</div> <span style="font-size:10px;color:#888;float:right">V3.3</span>
   <div id="console">
-    <div class="head"><span>编译输出</span><button id="consoleClose">关闭</button></div>
+    <div class="head"><span>控制台</span><button id="consoleClose">关闭</button></div>
     <pre id="consoleText"></pre>
   </div>
 </div>
@@ -1845,14 +1846,26 @@ Blockly.common.defineBlocksWithJsonArray([
   },
   {
     "type": "cb_region_effect",
-    "message0": "区域效果 编号%1 旋转%2 镜像%3",
+    "message0": "区域效果 编号%1 旋转%2 角度%3 镜像%4",
     "args0": [
       { "type": "input_value", "name": "ID", "check": null },
-      { "type": "field_dropdown", "name": "ROT", "options": [["0°", "0"], ["90°", "1"], ["180°", "2"], ["270°", "3"]] },
+      { "type": "field_dropdown", "name": "ROT", "options": [["0°", "0"], ["90°", "1"], ["180°", "2"], ["270°", "3"], ["手动角度", "MANUAL"]] },
+      { "type": "input_value", "name": "DEG", "check": "Number" },
       { "type": "field_dropdown", "name": "MIRROR", "options": [["无", "0"], ["左右", "1"], ["上下", "2"]] }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "设置『复刻屏幕区域』窗口的显示效果：旋转（顺时针 0/90/180/270 度，90/270 时宽高互换并自动等比居中）+ 镜像（左右翻转/上下翻转）。效果为 UV 变换实现，零渲染开销，两者可叠加。"
+    "tooltip": "设置『复刻屏幕区域』窗口的显示效果：旋转（预设 0/90/180/270 度，或选手动角度填任意度数，顺时针）+ 镜像（左右翻转/上下翻转）。任意角度为顶点旋转实现，零渲染开销；旋转后越界自动等比缩小适配窗口；两者可叠加。",
+    "init": function () {
+      var self = this;
+      var degField = self.getInput("DEG");
+      function syncVisibility() {
+        var isManual = (self.getFieldValue("ROT") || "0") === "MANUAL";
+        if (degField && degField.setVisible) degField.setVisible(isManual);
+      }
+      syncVisibility();
+      var rotField = self.getField("ROT");
+      if (rotField) rotField.onChange = function () { syncVisibility(); };
+    }
   },
   {
     "type": "cb_custom_screen_mirror",
@@ -2756,6 +2769,10 @@ javaGenerator.forBlock = {
     var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     var rot = block.getFieldValue("ROT") || "0";
     var mirror = block.getFieldValue("MIRROR") || "0";
+    if (rot === "MANUAL") {
+      var deg = javaGenerator.valueToCode(block, "DEG", JAVA_ORDER.ATOMIC) || "0";
+      return "ctx.setWindowRegionEffectDeg(" + id + ", (float)(" + deg + "), (int)(" + mirror + "));\n";
+    }
     return "ctx.setWindowRegionEffect(" + id + ", (int)(" + rot + "), (int)(" + mirror + "));\n";
   },
   "cb_custom_screen_mirror": function (block) {
@@ -3391,9 +3408,17 @@ document.getElementById("openJava").onclick = function () {
   var id = currentId();
   if (id) fetch("/openJavaFile?id=" + encodeURIComponent(id)).catch(function () {});
 };
-document.getElementById("openFolder").onclick = function () {
-  fetch("/openFolder").catch(function () {});
-};
+  document.getElementById("openFolder").onclick = function () {
+    fetch("/openFolder").catch(function () {});
+  };
+  document.getElementById("detectScreen").onclick = function () {
+    // V3.35：检测当前 MC 打开的界面（类名+所属模组，配合「复刻界面」积木查类名），结果显示在控制台
+    fetch("/api/screenInfo").then(function (r) { return r.text(); }).then(function (t) {
+      showConsole(t, false);
+    }).catch(function (e) {
+      showConsole("检测请求失败（MC 未运行或 LocalServer 不可达）: " + e, true);
+    });
+  };
 document.getElementById("renameBtn").onclick = function () {
   var oldId = currentId();
   var newName = document.getElementById("renameInput").value.trim();
