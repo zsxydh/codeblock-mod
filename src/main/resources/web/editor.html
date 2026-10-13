@@ -1829,6 +1829,43 @@ Blockly.common.defineBlocksWithJsonArray([
     }
   },
   {
+    "type": "cb_region_mirror",
+    "message0": "复刻屏幕区域 编号%1 X%2 Y%3 宽%4 高%5 每%6帧抓一次",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "input_value", "name": "X", "check": "Number" },
+      { "type": "input_value", "name": "Y", "check": "Number" },
+      { "type": "input_value", "name": "W", "check": "Number" },
+      { "type": "input_value", "name": "H", "check": "Number" },
+      { "type": "input_value", "name": "INTERVAL", "check": "Number" }
+    ],
+    "inputsInline": true,
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "复刻主窗口画面中框选的矩形区域到该小窗口（X/Y/宽/高=屏幕像素坐标，左上角为原点，与截图工具一致）。区域裁剪在绘制时完成——循环里逐帧改 X/Y 可做跟踪镜头效果，零额外抓帧成本。N=每多少帧抓一次（1=最流畅，10=默认）。配合『区域效果』积木可旋转/镜像。"
+  },
+  {
+    "type": "cb_region_effect",
+    "message0": "区域效果 编号%1 旋转%2 镜像%3",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_dropdown", "name": "ROT", "options": [["0°", "0"], ["90°", "1"], ["180°", "2"], ["270°", "3"]] },
+      { "type": "field_dropdown", "name": "MIRROR", "options": [["无", "0"], ["左右", "1"], ["上下", "2"]] }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "设置『复刻屏幕区域』窗口的显示效果：旋转（顺时针 0/90/180/270 度，90/270 时宽高互换并自动等比居中）+ 镜像（左右翻转/上下翻转）。效果为 UV 变换实现，零渲染开销，两者可叠加。"
+  },
+  {
+    "type": "cb_custom_screen_mirror",
+    "message0": "复刻界面 编号%1 名为%2 每%3帧抓一次",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_input", "name": "NAME", "text": "SignEditScreen" },
+      { "type": "input_value", "name": "INTERVAL", "check": "Number" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "复刻任意打开的界面到该小窗口。填界面类名（忽略大小写，Screen 后缀可省略），如：SignEditScreen（告示牌编辑）、CraftingScreen（工作台）、ChatScreen（聊天栏）、BookEditScreen（成书编辑）。打开匹配界面时小窗实时显示（等比黑底居中），关闭后定格最后一帧（同背包/暂停界面复制行为）。"
+  },
+  {
     "type": "cb_get_f3_text",
     "message0": "获取F3文字",
     "output": "String",
@@ -2706,6 +2743,27 @@ javaGenerator.forBlock = {
     var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     return "ctx.clearSecondWindow(" + id + ");\n";
   },
+  "cb_region_mirror": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var x = javaGenerator.valueToCode(block, "X", JAVA_ORDER.ATOMIC) || "0";
+    var y = javaGenerator.valueToCode(block, "Y", JAVA_ORDER.ATOMIC) || "0";
+    var w = javaGenerator.valueToCode(block, "W", JAVA_ORDER.ATOMIC) || "320";
+    var h = javaGenerator.valueToCode(block, "H", JAVA_ORDER.ATOMIC) || "240";
+    var interval = javaGenerator.valueToCode(block, "INTERVAL", JAVA_ORDER.ATOMIC) || "10";
+    return "ctx.setWindowRegion(" + id + ", (int)(" + x + "), (int)(" + y + "), (int)(" + w + "), (int)(" + h + "), (int)(" + interval + "));\n";
+  },
+  "cb_region_effect": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var rot = block.getFieldValue("ROT") || "0";
+    var mirror = block.getFieldValue("MIRROR") || "0";
+    return "ctx.setWindowRegionEffect(" + id + ", (int)(" + rot + "), (int)(" + mirror + "));\n";
+  },
+  "cb_custom_screen_mirror": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var name = JSON.stringify(String(block.getFieldValue("NAME") || ""));
+    var interval = javaGenerator.valueToCode(block, "INTERVAL", JAVA_ORDER.ATOMIC) || "10";
+    return "ctx.setWindowCustomScreen(" + id + ", " + name + ", (int)(" + interval + "));\n";
+  },
 
   // ----- 命令（命令方块式）-----
   "cb_command": function (block) {
@@ -2994,6 +3052,9 @@ var toolbox = {
       { "kind": "block", "type": "cb_clear_configurable_window" },
       { "kind": "block", "type": "cb_move_configurable_window" },
       { "kind": "block", "type": "cb_suppress_render" },
+      { "kind": "block", "type": "cb_region_mirror" },
+      { "kind": "block", "type": "cb_region_effect" },
+      { "kind": "block", "type": "cb_custom_screen_mirror" },
       { "kind": "block", "type": "cb_get_f3_text" },
       { "kind": "block", "type": "cb_window_show_f3" },
       { "kind": "block", "type": "cb_set_second_window_source" },

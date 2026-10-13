@@ -1206,6 +1206,24 @@ public class EntityContext implements CodeContext {
     }
 
     @Override
+    public void setWindowRegion(String id, int x, int y, int w, int h, int frameInterval) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowRegion(id, x, y, w, h, frameInterval);
+    }
+
+    @Override
+    public void setWindowRegionEffect(String id, int rotation, int mirror) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowRegionEffect(id, rotation, mirror);
+    }
+
+    @Override
+    public void setWindowCustomScreen(String id, String screenName, int frameInterval) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowCustomScreen(id, screenName, frameInterval);
+    }
+
+    @Override
     public boolean isWindowSuppressed(String id) {
         checkInterrupted();
         return codeblockmod.client.CodeBlockModClient.isWindowSuppressed(id);

@@ -108,6 +108,14 @@ public class SecondWindowManager {
         boolean shareBroken = false;     // share 路径不可用 → 回落 PBO/同步截图
         boolean shareModeLogged = false;
 
+        // ===== V3.34：region（框选区域复制）+ custom（任意界面复制）显示源 =====
+        // region：复用 screen 的 PBO 完整画面读回，绘制时按区域 UV 裁剪（改区域零额外抓帧成本）；
+        // 效果（旋转/镜像）为 UV/顶点变换，零渲染开销。扭曲（四角变形）留 V3.35 交互框选一起做。
+        volatile int regionX = 0, regionY = 0, regionW = 320, regionH = 240; // 框选区域（屏幕像素坐标，左上原点，与 GUI 一致）
+        volatile int effectRotation = 0; // 旋转：0=0°, 1=90°顺时针, 2=180°, 3=270°
+        volatile int effectMirror = 0;   // 镜像：0=无, 1=左右, 2=上下
+        volatile String customScreenName = ""; // custom 显示源：目标界面类简单名（忽略大小写；Screen 后缀可省略）
+
         // 主线程代做标志：脚本在后台线程调用 close/move 时只设标志，主线程 tickAll 代做 GLFW（防跨线程 FATAL/静默失败）
         volatile boolean pendingDestroy = false;  // 待销毁（主线程 tickAll 代做 destroy+remove）
         volatile int pendingMoveX = -999, pendingMoveY = -999;  // 待移动（-999=无待办）
@@ -116,6 +124,29 @@ public class SecondWindowManager {
         void setSource(String src, int interval) {
             this.displaySource = (src == null) ? "" : src;
             this.screenInterval = interval > 0 ? interval : 10;
+        }
+
+        /** V3.34：设置 region 显示源（框选区域复制）+区域+抓帧间隔。 */
+        void setRegion(int x, int y, int w, int h, int interval) {
+            this.regionX = Math.max(0, x);
+            this.regionY = Math.max(0, y);
+            this.regionW = Math.max(1, w);
+            this.regionH = Math.max(1, h);
+            this.screenInterval = interval > 0 ? interval : 10;
+            this.displaySource = "region";
+        }
+
+        /** V3.34：设置 region 显示效果：rotation 0-3=0°/90°/180°/270°顺时针；mirror 0=无 1=左右 2=上下。 */
+        void setRegionEffect(int rotation, int mirror) {
+            this.effectRotation = ((rotation % 4) + 4) % 4;
+            this.effectMirror = mirror;
+        }
+
+        /** V3.34：设置 custom 显示源（任意界面复制）：界面类简单名+抓帧间隔。 */
+        void setCustomScreen(String name, int interval) {
+            this.customScreenName = (name == null) ? "" : name.trim();
+            this.screenInterval = interval > 0 ? interval : 10;
+            this.displaySource = "custom";
         }
 
         /** 请求销毁（主线程代做）。跨线程安全：只设标志。 */
@@ -486,6 +517,75 @@ public class SecondWindowManager {
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         }
 
+        /** V3.34：绘制框选区域（UV 子矩形裁剪 + 旋转/镜像效果 + letterbox 保比例居中）。
+         *  坐标系：regionX/Y/W/H 为屏幕像素坐标（左上原点，与 GUI 一致）；imgTex 行 0=画面底部（GL 原序）。
+         *  效果零渲染开销：区域裁剪=UV 子矩形；旋转 0/90/180/270=UV 角标重排；镜像=u/v 轴翻转。
+         *  letterbox 宽高比按旋转后区域宽高算（90/270 时宽高互换），不匹配时黑边居中。 */
+        private void drawRegionQuad(int texId) {
+            if (texId == 0 || imgTexW <= 0 || imgTexH <= 0) return;
+            // 区域裁剪到纹理范围内
+            int rw = Math.min(Math.max(1, regionW), imgTexW);
+            int rh = Math.min(Math.max(1, regionH), imgTexH);
+            int rx = Math.min(Math.max(0, regionX), imgTexW - rw);
+            int ry = Math.min(Math.max(0, regionY), imgTexH - rh);
+            // 屏幕坐标（左上原点）→ 纹理 UV：纹理行 0=画面底部 → 屏 y 大 = v 大（顶部）
+            float u0 = rx / (float) imgTexW;
+            float u1 = (rx + rw) / (float) imgTexW;
+            float v0 = (imgTexH - ry - rh) / (float) imgTexH; // 区域底边（屏幕 y+rh 处）
+            float v1 = (imgTexH - ry) / (float) imgTexH;      // 区域顶边（屏幕 y 处）
+            // 镜像（先镜像后旋转）
+            if (effectMirror == 1) { float t = u0; u0 = u1; u1 = t; }
+            else if (effectMirror == 2) { float t = v0; v0 = v1; v1 = t; }
+            // 旋转（顺时针）：重排四角 UV。基础角标：LB=(u0,v0) RB=(u1,v0) LT=(u0,v1) RT=(u1,v1)
+            float lbU, lbV, rbU, rbV, ltU, ltV, rtU, rtV;
+            switch (effectRotation) {
+                case 1: // 90°顺时针：窗口左下=区域左上
+                    lbU=u0; lbV=v1; rbU=u0; rbV=v0; ltU=u1; ltV=v1; rtU=u1; rtV=v0; break;
+                case 2: // 180°
+                    lbU=u1; lbV=v1; rbU=u0; rbV=v1; ltU=u1; ltV=v0; rtU=u0; rtV=v0; break;
+                case 3: // 270°顺时针
+                    lbU=u1; lbV=v0; rbU=u1; rbV=v1; ltU=u0; ltV=v0; rtU=u0; rtV=v1; break;
+                default: // 0°
+                    lbU=u0; lbV=v0; rbU=u1; rbV=v0; ltU=u0; ltV=v1; rtU=u1; rtV=v1; break;
+            }
+            // letterbox：按旋转后的区域宽高比最大化居中
+            float winW = Math.max(1, width), winH = Math.max(1, height);
+            float regionAR = (effectRotation == 1 || effectRotation == 3) ? rh / (float) rw : rw / (float) rh;
+            float winAR = winW / winH;
+            float hw, hh;
+            if (winAR > regionAR) { hh = 1f; hw = regionAR / winAR; }
+            else { hw = 1f; hh = winAR / regionAR; }
+            ensureQuadPipeline();
+            if (textShader == 0 || textVao == 0) return;
+            // 黑底：letterbox 空区不残留旧内容
+            GL11.glClearColor(0f, 0f, 0f, 1f);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            float[] quad = {
+                -hw, -hh, lbU, lbV,
+                 hw, -hh, rbU, rbV,
+                -hw,  hh, ltU, ltV,
+                 hw,  hh, rtU, rtV
+            };
+            ByteBuffer qb = ByteBuffer.allocateDirect(quad.length * 4).order(ByteOrder.nativeOrder());
+            for (float f : quad) qb.putFloat(f);
+            qb.flip();
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, textVbo);
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, qb, GL15.GL_DYNAMIC_DRAW);
+            GL20.glUseProgram(textShader);
+            int uTex = GL20.glGetUniformLocation(textShader, "uTex");
+            GL20.glUniform1i(uTex, 0);
+            GL30.glBindVertexArray(textVao);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            // 顶点序（左下→右下→左上→右上）TRIANGLE_STRIP 满铺（同 drawQuad，勿用 FAN）
+            GL11.glDrawArrays(GL11.GL_TRIANGLE_STRIP, 0, 4);
+            GL30.glBindVertexArray(0);
+            GL20.glUseProgram(0);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        }
+
         /** 确保全屏四边形渲染管线（shader+VAO+VBO）就绪，文字与画面镜像共用（需已 makeContextCurrent）。 */
         private void ensureQuadPipeline() {
             if (textShader != 0 && textVao != 0) return;
@@ -590,9 +690,9 @@ public class SecondWindowManager {
                 if (px != null && hw > 0 && hh > 0) {
                     uploadScreenBytes(px, hw, hh);
                 }
-            } else if (src.equals("inventory") || src.equals("pause")) {
-                // V3.31 界面镜像：帧中钩子已按类型门控捕获（背包界面开着才更新/暂停菜单开着才更新），
-                // 此处只消费缓存上传+letterbox 绘制；类型不匹配期间保留旧画面
+            } else if (src.equals("inventory") || src.equals("pause") || src.equals("custom")) {
+                // V3.31 界面镜像 / V3.34 custom（任意界面）：帧中钩子已按类型/类名门控捕获
+                //（背包/暂停/指定界面开着才更新），此处只消费缓存上传+letterbox 绘制；不匹配期间保留旧画面
                 byte[] px = screenCaptureOut;
                 int sw = screenCaptureW, sh = screenCaptureH;
                 if (px != null && sw > 0 && sh > 0) {
@@ -629,7 +729,11 @@ public class SecondWindowManager {
                         uploadImageTexture(pboStage, pboStageW, pboStageH);
                         pboStageReady = false;
                     }
-                    if (imgTex != 0) drawFullscreenQuad(imgTex);
+                    if (imgTex != 0) {
+                        // V3.34：region 用 UV 子矩形裁剪+效果绘制；screen/world 铺满
+                        if (src.equals("region")) drawRegionQuad(imgTex);
+                        else drawFullscreenQuad(imgTex);
+                    }
                     return;
                 }
                 // PBO 不可用回退：同步截图（含拖动保护；world 妥协抓完整画面）
@@ -676,7 +780,7 @@ public class SecondWindowManager {
             if (imgTex == 0) {
                 return;
             }
-            if (src.equals("hud") || src.equals("inventory") || src.equals("pause")) {
+            if (src.equals("hud") || src.equals("inventory") || src.equals("pause") || src.equals("custom")) {
                 // 纯黑背景：窗口平时不逐帧清屏，letterbox 空区不残留旧内容；透明层透出黑底
                 GL11.glClearColor(0f, 0f, 0f, 1f);
                 GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
@@ -695,12 +799,14 @@ public class SecondWindowManager {
             boolean isHud = src.equals("hud");
             boolean isInv = src.equals("inventory");
             boolean isPause = src.equals("pause");
-            if (!isHud && !isInv && !isPause) return;
+            boolean isCustom = src.equals("custom");
+            if (!isHud && !isInv && !isPause && !isCustom) return;
             if ((hudQueueCounter++ % Math.max(1, screenInterval)) != 0) return;
             if (isHud) {
                 queueHudCapture();
             } else {
-                queueScreenCapture(isInv ? SCREEN_MATCH_INVENTORY : SCREEN_MATCH_PAUSE);
+                queueScreenCapture(isInv ? SCREEN_MATCH_INVENTORY
+                        : (isPause ? SCREEN_MATCH_PAUSE : SCREEN_MATCH_CUSTOM));
             }
         }
 
@@ -723,6 +829,12 @@ public class SecondWindowManager {
             boolean match;
             if (matchType == SCREEN_MATCH_INVENTORY) {
                 match = s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+            } else if (matchType == SCREEN_MATCH_CUSTOM) {
+                // V3.34 任意界面：按类简单名匹配（忽略大小写；填的名字可省略 Screen 后缀自动补全）
+                String want = customScreenName;
+                String sn = s.getClass().getSimpleName();
+                match = !want.isEmpty() && (sn.equalsIgnoreCase(want)
+                        || (!want.endsWith("Screen") && sn.equalsIgnoreCase(want + "Screen")));
             } else {
                 match = s instanceof net.minecraft.client.gui.screens.PauseScreen;
             }
@@ -861,6 +973,7 @@ public class SecondWindowManager {
         /** 门控类型常量：1=容器界面（背包/箱子/熔炉等 AbstractContainerScreen）；2=PauseScreen。 */
         static final int SCREEN_MATCH_INVENTORY = 1;
         static final int SCREEN_MATCH_PAUSE = 2;
+        static final int SCREEN_MATCH_CUSTOM = 3;
 
         /** 抓主窗口画面（含 GUI 层）全帧 RGBA 字节（V3.28：不再 CPU 缩放，上传全帧纹理，
          *  绘制端 GL_LINEAR 硬件缩放铺满——砍掉每次抓屏 12 万像素的 CPU 最近邻采样循环；
@@ -1489,10 +1602,11 @@ public class SecondWindowManager {
                 cw.frameEndQueueHudCapture();
             }
         }
-        // screen 模式：每帧消费（fence ready 就 map）+ 按节流发起新一轮 DMA 读
+        // screen/region 模式：每帧消费（fence ready 就 map）+ 按节流发起新一轮 DMA 读
+        // V3.34：region 与 screen 共用完整画面 PBO 读回（region 绘制时 UV 裁剪）
         for (ConfigurableWindow cw : windows.values()) {
             if (!cw.created || cw.destroyed || cw.handle == 0L) continue;
-            if (!"screen".equals(cw.displaySource) || cw.pboBroken) continue;
+            if ((!"screen".equals(cw.displaySource) && !"region".equals(cw.displaySource)) || cw.pboBroken) continue;
             cw.pboConsumeOnly();
             if ((cw.screenFrameCounter++ % Math.max(1, cw.screenInterval)) != 0) continue;
             cw.pboIssueFromMainRT();
@@ -1523,6 +1637,32 @@ public class SecondWindowManager {
     /** 旧版兼容：设置显示源，用默认 10 帧间隔。 */
     public void setWindowSource(String id, String source) {
         setWindowSource(id, source, 10);
+    }
+
+    /** V3.34：设置框选区域显示源：从主画面裁剪 (x,y,w,h) 区域实时复制到窗口（屏幕像素坐标，左上原点）。
+     *  绘制时 UV 裁剪实现——改区域零额外抓帧成本，可放循环里逐帧动态改（跟踪镜头效果）。 */
+    public void setWindowRegion(String id, int x, int y, int w, int h, int interval) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) {
+            cw.setRegion(x, y, w, h, interval);
+        }
+    }
+
+    /** V3.34：设置区域显示效果：rotation 0/1/2/3=0°/90°/180°/270°顺时针；mirror 0=无 1=左右 2=上下。 */
+    public void setWindowRegionEffect(String id, int rotation, int mirror) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) {
+            cw.setRegionEffect(rotation, mirror);
+        }
+    }
+
+    /** V3.34：设置任意界面显示源：界面类简单名匹配（忽略大小写，Screen 后缀可省略），
+     *  打开匹配界面时小窗实时复刻（等比黑底居中），关闭后定格（同背包/暂停界面行为）。 */
+    public void setWindowCustomScreen(String id, String screenName, int interval) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) {
+            cw.setCustomScreen(screenName, interval);
+        }
     }
 
     /** 清屏：清掉窗口内的文字与画面镜像，恢复纯背景色（窗口本身不关闭）。 */

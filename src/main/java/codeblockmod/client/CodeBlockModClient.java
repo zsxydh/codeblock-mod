@@ -610,6 +610,21 @@ public class CodeBlockModClient implements ClientModInitializer {
         SecondWindowManager.getInstance().setWindowSource(id, source);
     }
 
+    /** V3.34：设置框选区域显示源：从主画面裁剪 (x,y,w,h) 区域实时复制到窗口（屏幕像素坐标，左上原点）。 */
+    public static void setSecondWindowRegion(String id, int x, int y, int w, int h, int frameInterval) {
+        SecondWindowManager.getInstance().setWindowRegion(id, x, y, w, h, frameInterval);
+    }
+
+    /** V3.34：设置区域显示效果：rotation 0/1/2/3=0°/90°/180°/270°顺时针；mirror 0=无 1=左右 2=上下。 */
+    public static void setSecondWindowRegionEffect(String id, int rotation, int mirror) {
+        SecondWindowManager.getInstance().setWindowRegionEffect(id, rotation, mirror);
+    }
+
+    /** V3.34：设置任意界面显示源：界面类简单名匹配（忽略大小写，Screen 后缀可省略），关闭界面后定格。 */
+    public static void setSecondWindowCustomScreen(String id, String screenName, int frameInterval) {
+        SecondWindowManager.getInstance().setWindowCustomScreen(id, screenName, frameInterval);
+    }
+
     /** 开启/关闭「预设自动识别」（作用于内置单例第二窗口）：按主窗口当前界面自动切 screenshot 并自动对齐尺寸。 */
     public static void setSecondWindowPresetEnabled(boolean enabled) {
         if (secondWindowRenderer != null) {
