@@ -635,6 +635,12 @@ public class CodeBlockModClient implements ClientModInitializer {
         SecondWindowManager.getInstance().setWindowRegionWarp(id, warpCsv);
     }
 
+    /** V3.36：设置任务栏分组：同组窗口堆叠为一个独立任务栏图标（与 MC 主窗口分开）。
+     *  group 相同=同组；空串=恢复默认。iconPath 空=自动生成彩色图标；非空=png/jpg 文件路径。 */
+    public static void setSecondWindowTaskbarGroup(String id, String group, String iconPath) {
+        SecondWindowManager.getInstance().setWindowTaskbarGroup(id, group, iconPath);
+    }
+
     /** 开启/关闭「预设自动识别」（作用于内置单例第二窗口）：按主窗口当前界面自动切 screenshot 并自动对齐尺寸。 */
     public static void setSecondWindowPresetEnabled(boolean enabled) {
         if (secondWindowRenderer != null) {

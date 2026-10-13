@@ -1236,6 +1236,12 @@ public class EntityContext implements CodeContext {
     }
 
     @Override
+    public void setWindowTaskbarGroup(String id, String group, String iconPath) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowTaskbarGroup(id, group, iconPath);
+    }
+
+    @Override
     public boolean isWindowSuppressed(String id) {
         checkInterrupted();
         return codeblockmod.client.CodeBlockModClient.isWindowSuppressed(id);

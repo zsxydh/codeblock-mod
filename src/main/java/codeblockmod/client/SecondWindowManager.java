@@ -122,6 +122,11 @@ public class SecondWindowManager {
         // 主线程代做标志：脚本在后台线程调用 close/move 时只设标志，主线程 tickAll 代做 GLFW（防跨线程 FATAL/静默失败）
         volatile boolean pendingDestroy = false;  // 待销毁（主线程 tickAll 代做 destroy+remove）
         volatile int pendingMoveX = -999, pendingMoveY = -999;  // 待移动（-999=无待办）
+        // V3.36 任务栏分组代做（跨线程安全：只存值，主线程 tickAll 消费调 AUMID/图标）
+        // null=无待办；""=恢复默认（与 MC 主窗口同组）；非空=组名
+        volatile String pendingTaskbarGroup = null;
+        volatile String pendingTaskbarIcon = null;  // 图标文件路径（可空=自动生成）
+        String currentTaskbarGroup = null;          // 已应用的组名（重复设置跳过）
 
         /** 设置显示源+抓帧间隔：""=纯背景+文字；"screen"=实时镜像主画面；"snapshot"=抓一帧后定格。 */
         void setSource(String src, int interval) {
@@ -182,6 +187,51 @@ public class SecondWindowManager {
 
         /** 请求移动到 (x,y)（主线程代做 glfwSetWindowPos）。跨线程安全：只设数值。 */
         void requestMove(int x, int y) { this.pendingMoveX = x; this.pendingMoveY = y; }
+
+        /** V3.36：请求设置任务栏分组（主线程代做 AUMID+图标）。group 空串=恢复默认（与 MC 主窗口同组）。
+ *  iconPath 可空：空=按组名自动生成彩色图标；非空=png/jpg 文件路径。 */
+        void requestTaskbarGroup(String group, String iconPath) {
+            this.pendingTaskbarGroup = (group == null) ? "" : group;
+            this.pendingTaskbarIcon = iconPath;
+        }
+
+        /** 主线程消费：应用任务栏分组（AUMID 分组+图标）。同组重复设置跳过（含图标变化时仍应用）。 */
+        void applyTaskbarGroup() {
+            if (destroyed || !created || handle == 0L) {
+                pendingTaskbarGroup = null;
+                return;
+            }
+            String group = pendingTaskbarGroup;
+            String icon = pendingTaskbarIcon;
+            pendingTaskbarGroup = null;
+            pendingTaskbarIcon = null;
+            if (group == null) return;
+            if (group.equals(currentTaskbarGroup) && (icon == null || icon.isEmpty())) return; // 同组且无新图标
+            try {
+                if (group.isEmpty()) {
+                    // 恢复默认：清 AUMID（回到 MC 主窗口组）+清图标
+                    TaskbarGroupHelper.setGroup(handle, null);
+                    TaskbarGroupHelper.resetIcon(handle);
+                    currentTaskbarGroup = null;
+                } else {
+                    // AUMID：CodeBlockMod.<sanitized中文转拼音不可行，用安全字符+哈希后缀防碰撞>
+                    String safe = group.replaceAll("[^A-Za-z0-9._-]", "_");
+                    if (safe.isEmpty() || !Character.isLetter(safe.charAt(0))) safe = "G" + safe;
+                    String aumid = "CodeBlockMod." + safe + "." + Integer.toHexString(group.hashCode());
+                    TaskbarGroupHelper.setGroup(handle, aumid);
+                    boolean iconOk = false;
+                    if (icon != null && !icon.isEmpty()) {
+                        iconOk = TaskbarGroupHelper.setIconFromFile(handle, icon);
+                    }
+                    if (!iconOk) {
+                        TaskbarGroupHelper.setIconGenerated(handle, group);
+                    }
+                    currentTaskbarGroup = group;
+                }
+            } catch (Throwable t) {
+                System.out.println("[CodeBlockMod] 任务栏分组应用失败(" + group + "): " + t);
+            }
+        }
 
         /** 清屏：清掉窗口内所有显示内容（文字 + 画面镜像），恢复纯背景色；窗口本身不关闭。跨线程安全。 */
         void clearContent() {
@@ -1771,6 +1821,16 @@ public class SecondWindowManager {
         }
     }
 
+    /** V3.36：设置任务栏分组：同组窗口堆叠为一个独立任务栏图标（与 MC 主窗口分开）。
+ *  group 相同=同组；空串=恢复默认（回到与 MC 主窗口同组）。
+ *  iconPath 空=按组名自动生成彩色图标；非空=png/jpg 文件路径。 */
+    public void setWindowTaskbarGroup(String id, String group, String iconPath) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) {
+            cw.requestTaskbarGroup(group, iconPath);
+        }
+    }
+
     /** 清屏：清掉窗口内的文字与画面镜像，恢复纯背景色（窗口本身不关闭）。 */
     public void clearWindow(String id) {
         ConfigurableWindow cw = windows.get(id);
@@ -1826,6 +1886,10 @@ public class SecondWindowManager {
                 GLFW.glfwSetWindowPos(cw.handle, cw.pendingMoveX, cw.pendingMoveY);
                 cw.x = cw.pendingMoveX; cw.y = cw.pendingMoveY;
                 cw.pendingMoveX = -999; cw.pendingMoveY = -999;
+            }
+            // V3.36 待分组：主线程代做 AUMID+图标（任务栏独立分组/同组堆叠）
+            if (cw.pendingTaskbarGroup != null) {
+                cw.applyTaskbarGroup();
             }
             // 若用户通过 × 关闭（destroy() 已被 close callback 调过），从 map 移除
             if (!cw.created) windows.remove(cw.id);

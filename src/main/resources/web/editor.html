@@ -1890,6 +1890,17 @@ Blockly.common.defineBlocksWithJsonArray([
     "tooltip": "四角扭曲：把『复刻屏幕区域』的画面扭成任意四边形（与框选工具栏「扭曲」效果一致）。格式：左上X,左上Y,右上X,右上Y,右下X,右下Y,左下X,左下Y（屏幕像素，逗号分隔8个数）。填空=清除扭曲恢复矩形。推荐用顶栏「🔲 框选区域」拖出来自动回填，不必手填。"
   },
   {
+    "type": "cb_window_taskbar_group",
+    "message0": "任务栏分组 编号%1 组名%2 图标%3",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_input", "name": "GROUP", "text": "监视" },
+      { "type": "field_input", "name": "ICON", "text": "" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "把小窗口变成独立应用：在 Windows 任务栏上单独占一个图标，不再和 MC 主窗口堆在一个图标里。\n【组名】相同的窗口自动堆叠成同一个图标（分类）；填空=恢复默认（回到和 MC 主窗口堆一起）。组名可以用中文名（如：监视/地图/仪表盘）。\n【图标】填 png/jpg 图片的文件完整路径（如 C:\\icons\\map.png）；留空=按组名自动生成彩色方块图标（每个组自动配不同颜色）。"
+  },
+  {
     "type": "cb_get_f3_text",
     "message0": "获取F3文字",
     "output": "String",
@@ -2752,6 +2763,12 @@ javaGenerator.forBlock = {
     var warp = String(block.getFieldValue("WARP") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').trim();
     return "ctx.setWindowRegionWarp(" + id + ", \"" + warp + "\");\n";
   },
+  "cb_window_taskbar_group": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var group = JSON.stringify(String(block.getFieldValue("GROUP") || "").trim());
+    var icon = String(block.getFieldValue("ICON") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').trim();
+    return "ctx.setWindowTaskbarGroup(" + id + ", " + group + ", \"" + icon + "\");\n";
+  },
   "cb_get_f3_text": function (block) {
     return "ctx.getF3Text()";
   },
@@ -3087,6 +3104,7 @@ var toolbox = {
       { "kind": "block", "type": "cb_region_mirror" },
       { "kind": "block", "type": "cb_region_effect" },
       { "kind": "block", "type": "cb_region_warp" },
+      { "kind": "block", "type": "cb_window_taskbar_group" },
       { "kind": "block", "type": "cb_custom_screen_mirror" },
       { "kind": "block", "type": "cb_get_f3_text" },
       { "kind": "block", "type": "cb_window_show_f3" },

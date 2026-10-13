@@ -490,6 +490,11 @@ public interface CodeContext {
      *  与框选工具栏「扭曲」效果一致；空串清除扭曲恢复矩形。 */
     void setWindowRegionWarp(String id, String warpCsv);
 
+    /** V3.36：设置任务栏分组：同组窗口在任务栏堆叠为一个独立应用图标（与 MC 主窗口分开）。
+     *  group 相同的窗口自动堆叠同组；空串=恢复默认（回到与 MC 主窗口同组）。
+     *  iconPath 空=按组名自动生成彩色图标；非空=png/jpg 图片文件路径。 */
+    void setWindowTaskbarGroup(String id, String group, String iconPath);
+
     /**
      * 获取当前 F3 调试文本（左列+右列合并，\n 分隔）。F3 未开返回空字符串。
      * 用于在独立小窗口显示 F3 文字（配合 setSecondWindowText）。
