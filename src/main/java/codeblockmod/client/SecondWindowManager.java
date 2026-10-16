@@ -125,8 +125,8 @@ public class SecondWindowManager {
         // V3.36 任务栏分组代做（跨线程安全：只存值，主线程 tickAll 消费调 AUMID/图标）
         // null=无待办；""=恢复默认（与 MC 主窗口同组）；非空=组名
         volatile String pendingTaskbarGroup = null;
-        volatile String pendingTaskbarIcon = null;  // 图标文件路径（可空=自动生成）
-        String currentTaskbarGroup = null;          // 已应用的组名（重复设置跳过）
+        volatile String pendingTaskbarIcon = null;  // 图标文件路径（空=mod 默认 LOGO；相对路径按存档 res/icons/ 解析）
+        String currentTaskbarSig = null;     // 已应用的 组名+图标 签名（V3.37 值级去重：改任一项都重新应用，循环重复设同值才跳过）
 
         /** 设置显示源+抓帧间隔：""=纯背景+文字；"screen"=实时镜像主画面；"snapshot"=抓一帧后定格。 */
         void setSource(String src, int interval) {
@@ -189,13 +189,14 @@ public class SecondWindowManager {
         void requestMove(int x, int y) { this.pendingMoveX = x; this.pendingMoveY = y; }
 
         /** V3.36：请求设置任务栏分组（主线程代做 AUMID+图标）。group 空串=恢复默认（与 MC 主窗口同组）。
- *  iconPath 可空：空=按组名自动生成彩色图标；非空=png/jpg 文件路径。 */
+ *  V3.37：iconPath 相对路径=存档 res/icons/ 下（如 map.png）；绝对路径直用；空/找不到=mod 默认 LOGO。 */
         void requestTaskbarGroup(String group, String iconPath) {
             this.pendingTaskbarGroup = (group == null) ? "" : group;
             this.pendingTaskbarIcon = iconPath;
         }
 
-        /** 主线程消费：应用任务栏分组（AUMID 分组+图标）。同组重复设置跳过（含图标变化时仍应用）。 */
+        /** 主线程消费：应用任务栏分组（AUMID 分组+图标）。值级去重（图标可重复设置，改了就生效）；
+ *  图标三级：①指定文件（相对→res/icons/，绝对→直用）→ ②空/找不到=mod 默认 LOGO → ③组名空=恢复默认+清图标。 */
         void applyTaskbarGroup() {
             if (destroyed || !created || handle == 0L) {
                 pendingTaskbarGroup = null;
@@ -206,27 +207,36 @@ public class SecondWindowManager {
             pendingTaskbarGroup = null;
             pendingTaskbarIcon = null;
             if (group == null) return;
-            if (group.equals(currentTaskbarGroup) && (icon == null || icon.isEmpty())) return; // 同组且无新图标
+            String sig = group + "\u0000" + (icon == null ? "" : icon);
+            if (sig.equals(currentTaskbarSig)) return; // 值完全相同才跳过（改图标会重应用）
+            currentTaskbarSig = sig;
             try {
                 if (group.isEmpty()) {
                     // 恢复默认：清 AUMID（回到 MC 主窗口组）+清图标
                     TaskbarGroupHelper.setGroup(handle, null);
                     TaskbarGroupHelper.resetIcon(handle);
-                    currentTaskbarGroup = null;
                 } else {
-                    // AUMID：CodeBlockMod.<sanitized中文转拼音不可行，用安全字符+哈希后缀防碰撞>
+                    // AUMID：CodeBlockMod.<sanitized>.<hash 防碰撞>
                     String safe = group.replaceAll("[^A-Za-z0-9._-]", "_");
                     if (safe.isEmpty() || !Character.isLetter(safe.charAt(0))) safe = "G" + safe;
                     String aumid = "CodeBlockMod." + safe + "." + Integer.toHexString(group.hashCode());
                     TaskbarGroupHelper.setGroup(handle, aumid);
                     boolean iconOk = false;
                     if (icon != null && !icon.isEmpty()) {
-                        iconOk = TaskbarGroupHelper.setIconFromFile(handle, icon);
+                        String path = icon;
+                        boolean abs = icon.matches("^[A-Za-z]:[\\\\/].*") || icon.startsWith("\\\\\\\\") || icon.startsWith("/");
+                        if (!abs) {
+                            path = codeblockmod.util.CodeBlockPaths.iconsDir().resolve(icon).toString();
+                        }
+                        iconOk = TaskbarGroupHelper.setIconFromFile(handle, path);
+                        if (!iconOk) {
+                            System.out.println("[CodeBlockMod] 图标未找到，使用默认 LOGO: " + icon
+                                    + (abs ? "（绝对路径）" : "（已按存档 res/icons/ 相对路径解析）"));
+                        }
                     }
                     if (!iconOk) {
-                        TaskbarGroupHelper.setIconGenerated(handle, group);
+                        TaskbarGroupHelper.setIconFromMod(handle);
                     }
-                    currentTaskbarGroup = group;
                 }
             } catch (Throwable t) {
                 System.out.println("[CodeBlockMod] 任务栏分组应用失败(" + group + "): " + t);

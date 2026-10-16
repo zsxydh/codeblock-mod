@@ -91,6 +91,31 @@
   }
   #console pre.err { color: #f77; }
 
+  /* V3.37 图标选择器 */
+  #iconPicker {
+    display: none; position: fixed; z-index: 1200; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    flex-direction: column; max-width: 440px; width: 88%; background: #1b1b1b; border: 1px solid #555;
+    border-radius: 8px; overflow: hidden; box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+  }
+  #iconPicker .head {
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
+    background: #262626; border-bottom: 1px solid #444; font-size: 13px; color: #ddd;
+  }
+  #iconPicker .head button {
+    background: #333; color: #ccc; border: 1px solid #555; border-radius: 4px; padding: 2px 10px; cursor: pointer;
+  }
+  #iconList {
+    max-height: 320px; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px;
+  }
+  #iconList .icon-item {
+    background: #262626; border: 1px solid #444; border-radius: 6px; padding: 8px 6px; cursor: pointer;
+    font-size: 12px; color: #ccc; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #iconList .icon-item:hover { background: #333; border-color: #00b8d4; color: #fff; }
+  #iconList .icon-empty {
+    grid-column: 1 / -1; color: #888; font-size: 12px; padding: 10px; line-height: 1.7; text-align: center;
+  }
+
   /* 源码编辑弹窗 */
   #sourceOverlay {
     display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
@@ -150,6 +175,10 @@
   <div id="console">
     <div class="head"><span>控制台</span><button id="consoleClose">关闭</button></div>
     <pre id="consoleText"></pre>
+  </div>
+  <div id="iconPicker">
+    <div class="head"><span>选择图标（存档 res/icons/ 目录）</span><button id="iconPickerClose">关闭</button></div>
+    <div id="iconList"></div>
   </div>
 </div>
 
@@ -1898,7 +1927,28 @@ Blockly.common.defineBlocksWithJsonArray([
       { "type": "field_input", "name": "ICON", "text": "" }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "把小窗口变成独立应用：在 Windows 任务栏上单独占一个图标，不再和 MC 主窗口堆在一个图标里。\n【组名】相同的窗口自动堆叠成同一个图标（分类）；填空=恢复默认（回到和 MC 主窗口堆一起）。组名可以用中文名（如：监视/地图/仪表盘）。\n【图标】填 png/jpg 图片的文件完整路径（如 C:\\icons\\map.png）；留空=按组名自动生成彩色方块图标（每个组自动配不同颜色）。"
+    "tooltip": "把小窗口变成独立应用：在 Windows 任务栏上单独占一个图标，不再和 MC 主窗口堆在一个图标里。\n【组名】相同的窗口自动堆叠成同一个图标（分类）；填空=恢复默认（回到和 MC 主窗口堆一起）。组名可以用中文（如：监视/地图/仪表盘）。\n【图标】默认用 CodeBlock Mod 的 LOGO。可填相对路径（存档 res/icons/ 目录下，如 map.png，与 program/media 同级）或绝对路径（如 C:\\icons\\map.png）；找不到时回退默认 LOGO。\n右键积木 → 「从文件选择图标」可直接点选 res/icons/ 里的图片。图标可重复设置，改了立即生效。",
+    "init": function () {
+      var self = this;
+      self.customContextMenu = function (options) {
+        options.push({
+          text: "📁 从文件选择图标（res/icons/）",
+          enabled: true,
+          callback: function () {
+            showIconPicker(function (name) {
+              self.setFieldValue(name, "ICON");
+            });
+          }
+        });
+        options.push({
+          text: "🧹 清空图标（用默认 LOGO）",
+          enabled: true,
+          callback: function () {
+            self.setFieldValue("", "ICON");
+          }
+        });
+      };
+    }
   },
   {
     "type": "cb_get_f3_text",
@@ -3141,6 +3191,37 @@ function showConsole(text, err) {
   pre.textContent = text;
   pre.className = err ? "err" : "";
 }
+
+/* V3.37：图标选择器——列出存档 res/icons/ 下的图片，点选后回调文件名 */
+function showIconPicker(callback) {
+  var picker = document.getElementById("iconPicker");
+  var list = document.getElementById("iconList");
+  picker.style.display = "flex";
+  list.innerHTML = "<div class='icon-empty'>加载中…</div>";
+  fetch("/api/icons").then(function (r) { return r.json(); }).then(function (icons) {
+    list.innerHTML = "";
+    if (!icons || icons.length === 0) {
+      list.innerHTML = "<div class='icon-empty'>没有找到图标。<br>把 png/jpg 图片放进存档目录的 <b>res/icons/</b> 文件夹后<br>再点右键菜单刷新选择（文件命名如 map.png / heart.png）。</div>";
+      return;
+    }
+    icons.forEach(function (ic) {
+      var el = document.createElement("div");
+      el.className = "icon-item";
+      el.textContent = ic.name;
+      el.title = ic.name;
+      el.onclick = function () {
+        picker.style.display = "none";
+        if (callback) callback(ic.name);
+      };
+      list.appendChild(el);
+    });
+  }).catch(function (e) {
+    list.innerHTML = "<div class='icon-empty'>图标列表加载失败： " + e + "</div>";
+  });
+}
+document.getElementById("iconPickerClose").onclick = function () {
+  document.getElementById("iconPicker").style.display = "none";
+};
 
 function seedDefault() {
   var cout = ws.newBlock("cb_cout");

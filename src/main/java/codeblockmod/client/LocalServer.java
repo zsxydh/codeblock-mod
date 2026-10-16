@@ -191,6 +191,29 @@ public class LocalServer {
                 text = "检测失败（主线程繁忙或超时）: " + t;
             }
             send(out, 200, "text/plain; charset=utf-8", text.getBytes(StandardCharsets.UTF_8));
+        } else if (path.equals("/api/icons")) {
+            // V3.37：列出存档 res/icons/ 下的图片文件（任务栏分组积木「点击选择图标」用）。
+            // 只列 ImageIO 支持的格式；目录不存在返回空数组。
+            StringBuilder json = new StringBuilder("[");
+            try {
+                java.nio.file.Path dir = codeblockmod.util.CodeBlockPaths.iconsDir();
+                if (java.nio.file.Files.isDirectory(dir)) {
+                    try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(dir)) {
+                        boolean first = true;
+                        for (java.nio.file.Path p : (Iterable<java.nio.file.Path>) s::iterator) {
+                            String n = p.getFileName().toString().toLowerCase();
+                            if (!(n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg")
+                                    || n.endsWith(".gif") || n.endsWith(".bmp"))) continue;
+                            if (!first) json.append(",");
+                            first = false;
+                            json.append("{\"name\":").append(jsonStringLit(p.getFileName().toString())).append("}");
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            json.append("]");
+            send(out, 200, "application/json; charset=utf-8", json.toString().getBytes(StandardCharsets.UTF_8));
         } else if (path.equals("/regionSelect/start")) {
             // V3.35 编辑器「框选区域」：MC 窗口置前并开框选界面。回显 start 状态由 /regionSelect/status 查询。
             Minecraft.getInstance().execute(() -> {

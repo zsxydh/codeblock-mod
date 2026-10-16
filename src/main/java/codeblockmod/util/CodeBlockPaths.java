@@ -12,6 +12,7 @@ import java.util.stream.Stream;
  * - 单人模式：<存档>/res/program/（随存档走）
  * - 多人模式：<config>/codeblock/res/program/（固定位置，客户端传文件到此）
  * - res/media  ：存放媒体文件（mp3/wav/ogg 等），playAudio 从这里取
+ * - res/icons  ：存放小窗口/任务栏分组图标（png/jpg 等），任务栏分组积木的相对路径从这里解析
  */
 public final class CodeBlockPaths {
     // 世界存档根目录（<saves>/<level>），由 CodeBlockMod 在世界加载时设置。
@@ -36,6 +37,10 @@ public final class CodeBlockPaths {
             Files.createDirectories(mediaDir());
         } catch (Exception ignored) {
         }
+        try {
+            Files.createDirectories(iconsDir());
+        } catch (Exception ignored) {
+        }
         migrateOldPrograms();
     }
 
@@ -49,6 +54,10 @@ public final class CodeBlockPaths {
         }
         try {
             Files.createDirectories(mediaDir());
+        } catch (Exception ignored) {
+        }
+        try {
+            Files.createDirectories(iconsDir());
         } catch (Exception ignored) {
         }
         migrateOldPrograms();
@@ -67,6 +76,11 @@ public final class CodeBlockPaths {
     /** 媒体目录：<存档>/res/media（mp3/wav/ogg 等，playAudio 从这里取） */
     public static Path mediaDir() {
         return root().resolve("res").resolve("media");
+    }
+
+    /** V3.37 图标目录：<存档>/res/icons（png/jpg 等，任务栏分组相对路径从这里解析；与 program/media 同级） */
+    public static Path iconsDir() {
+        return root().resolve("res").resolve("icons");
     }
 
     /** 仅放 .class（路径 B，外部 IDE 编译产物） */

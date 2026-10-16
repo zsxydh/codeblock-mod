@@ -130,16 +130,7 @@ public final class TaskbarGroupHelper {
             if (!f.isFile()) return false;
             BufferedImage src = ImageIO.read(f);
             if (src == null) return false;
-            BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = img.createGraphics();
-            try {
-                g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
-                        java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.drawImage(src, 0, 0, 32, 32, null);
-            } finally {
-                g.dispose();
-            }
-            setIconFromArgb(glfwHandle, img.getRGB(0, 0, 32, 32, null, 0, 32), 32, 32);
+            setIconFromArgb(glfwHandle, argbScaled(src), 32, 32);
             return true;
         } catch (Throwable t) {
             System.out.println("[CodeBlockMod] 图标加载失败(" + path + "): " + t);
@@ -147,25 +138,43 @@ public final class TaskbarGroupHelper {
         }
     }
 
-    /** 按组名自动生成 32x32 彩色方块图标（颜色=组名哈希 HSL，右上角高光块区分）。 */
-    public static void setIconGenerated(long glfwHandle, String group) {
-        int hue = Math.floorMod(group.hashCode(), 360);
-        int[] rgb = hslToRgb(hue / 360f, 0.62f, 0.46f);
-        int[] bright = hslToRgb(hue / 360f, 0.62f, 0.66f);
-        int[] px = new int[32 * 32];
-        for (int y = 0; y < 32; y++) {
-            for (int x = 0; x < 32; x++) {
-                int c = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2] | 0xFF000000;
-                if (x + y < 10 || x + y > 52) { // 边框暗一圈
-                    c = (((rgb[0] >> 1) << 16) | ((rgb[1] >> 1) << 8) | (rgb[2] >> 1)) | 0xFF000000;
-                }
-                if (x >= 18 && y < 14) { // 右上高光角
-                    c = (bright[0] << 16) | (bright[1] << 8) | bright[2] | 0xFF000000;
-                }
-                px[y * 32 + x] = c;
+    /** 图片缩放到 32x32 ARGB 像素（bilinear）。 */
+    private static int[] argbScaled(BufferedImage src) {
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(src, 0, 0, 32, 32, null);
+        } finally {
+            g.dispose();
+        }
+        return img.getRGB(0, 0, 32, 32, null, 0, 32);
+    }
+
+    /** V3.37：mod 默认图标（CodeBlock LOGO，assets/codeblockmod/icon.png，读一次缓存；失败不重试）。 */
+    private static int[] modIconArgb = null;
+    private static boolean modIconTried = false;
+
+    /** 设置窗口图标为 mod 默认 LOGO（任务栏分组未指定图标/图标找不到时的默认）。 */
+    public static boolean setIconFromMod(long glfwHandle) {
+        if (glfwHandle == 0) return false;
+        if (modIconArgb == null) {
+            if (modIconTried) return false;
+            modIconTried = true;
+            try (java.io.InputStream in = TaskbarGroupHelper.class
+                    .getClassLoader().getResourceAsStream("assets/codeblockmod/icon.png")) {
+                if (in == null) return false;
+                BufferedImage src = ImageIO.read(in);
+                if (src == null) return false;
+                modIconArgb = argbScaled(src);
+            } catch (Throwable t) {
+                System.out.println("[CodeBlockMod] mod 图标读取失败: " + t);
+                return false;
             }
         }
-        setIconFromArgb(glfwHandle, px, 32, 32);
+        setIconFromArgb(glfwHandle, modIconArgb, 32, 32);
+        return true;
     }
 
     /** ARGB int[] → GLFWImage（RGBA 字节）设置窗口图标。 */
@@ -195,7 +204,7 @@ public final class TaskbarGroupHelper {
         GLFW.nglfwSetWindowIcon(glfwHandle, 0, 0L);
     }
 
-    /** HSL → RGB（h∈[0,1), s/l∈[0,1]）。 */
+    /** HSL → RGB（h∈[0,1), s/l∈[0,1]）——V3.37 起无调用方（默认图标改用 mod LOGO），保留待用。 */
     private static int[] hslToRgb(float h, float s, float l) {
         float r, g, b;
         if (s == 0) {
