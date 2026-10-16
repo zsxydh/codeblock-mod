@@ -114,9 +114,12 @@ public class SecondWindowManager {
         volatile int regionX = 0, regionY = 0, regionW = 320, regionH = 240; // 框选区域（屏幕像素坐标，左上原点，与 GUI 一致）
         volatile float effectRotationDeg = 0f; // 旋转角度（度，顺时针；V3.35 任意角度，旧 0-3 步进归一到此）
         volatile int effectMirror = 0;   // 镜像：0=无, 1=左右, 2=上下
-        /** V3.35 四角扭曲：8 值屏幕像素坐标（顺时针 LT/RT/RB/LB，即 warpPts[0,1]=左上、[2,3]=右上、[4,5]=右下、[6,7]=左下）。
- *  null=无扭曲；显示时窗口内顶点位置 = 窗口四角 + 扭曲点相对选框四角的偏移（按窗口/区域比例缩放）——与框选预览视觉一致。 */
+        /** V3.40 四角+四边中 8 点扭曲：int[16]=x,y 交替，顺时针 LT T RT R RB B LB L（屏幕像素）。
+ *  null=无扭曲；显示时窗口内位置 = 窗口 3x3 基准点 + (扭曲点-选框对应点)×(窗口尺寸/区域尺寸)，Coons patch 网格平滑变形。 */
         volatile int[] regionWarp = null;
+        /** V3.40 套索：int[2n]=x,y 交替（n≥3，屏幕像素）；null=无。圈内显示画面、圈外=窗口背景色；ear-clipping 三角化绘制。
+ *  优先级：lasso > warp > 常规矩形。 */
+        volatile int[] regionLasso = null;
         volatile String customScreenName = ""; // custom 显示源：目标界面类简单名（忽略大小写；Screen 后缀可省略）
 
         // 主线程代做标志：脚本在后台线程调用 close/move 时只设标志，主线程 tickAll 代做 GLFW（防跨线程 FATAL/静默失败）
@@ -163,22 +166,61 @@ public class SecondWindowManager {
             this.displaySource = "custom";
         }
 
-        /** V3.35：设置四角扭曲（CSV "x1,y1,x2,y2,..." 顺时针 LT/RT/RB/LB，屏幕像素坐标）；
- *  空串/null 清除扭曲。非 8 值或非法输入清除（容错）。自动切 region 显示源（若未开启）。 */
+        /** V3.40：设置 8 点扭曲（CSV "x1,y1,...,x8,y8" 顺时针 LT T RT R RB B LB L，屏幕像素）；
+ *  兼容旧 4 点（8 数，LT RT RB LB，边中自动=邻角中点）；空串/null 清除；非法清除。自动切 region 显示源。 */
         void setRegionWarp(String csv) {
-            int[] pts = new int[8];
             if (csv == null) { this.regionWarp = null; return; }
             String t = csv.trim();
             if (t.isEmpty()) { this.regionWarp = null; return; }
             String[] parts = t.split(",");
-            if (parts.length != 8) { this.regionWarp = null; return; }
-            try {
-                for (int i = 0; i < 8; i++) pts[i] = Integer.parseInt(parts[i].trim());
-            } catch (NumberFormatException e) {
+            int[] pts;
+            if (parts.length == 16) {
+                pts = new int[16];
+                try {
+                    for (int i = 0; i < 16; i++) pts[i] = Integer.parseInt(parts[i].trim());
+                } catch (NumberFormatException e) { this.regionWarp = null; return; }
+            } else if (parts.length == 8) {
+                // 旧 4 角（LT RT RB LB）→ 扩展为 8 点（边中=邻角中点）
+                int[] q = new int[8];
+                try {
+                    for (int i = 0; i < 8; i++) q[i] = Integer.parseInt(parts[i].trim());
+                } catch (NumberFormatException e) { this.regionWarp = null; return; }
+                pts = new int[16];
+                // LT T RT R RB B LB L
+                pts[0]=q[0]; pts[1]=q[1];
+                pts[2]=(q[0]+q[2])/2; pts[3]=q[1];
+                pts[4]=q[2]; pts[5]=q[3];
+                pts[6]=q[2]; pts[7]=(q[3]+q[5])/2;
+                pts[8]=q[4]; pts[9]=q[5];
+                pts[10]=(q[6]+q[4])/2; pts[11]=q[5];
+                pts[12]=q[6]; pts[13]=q[7];
+                pts[14]=q[0]; pts[15]=(q[1]+q[7])/2;
+            } else {
                 this.regionWarp = null;
                 return;
             }
             this.regionWarp = pts;
+            this.regionLasso = null; // 互斥
+            if (!"region".equals(this.displaySource)) this.displaySource = "region";
+        }
+
+        /** V3.40：设置套索（CSV "x1,y1,x2,y2,..." 屏幕像素，≥3 点即 ≥6 数）；
+ *  空串/null 清除；非法/点数不足清除。圈内显示画面、圈外=窗口背景色。自动切 region 显示源。 */
+        void setRegionLasso(String csv) {
+            if (csv == null) { this.regionLasso = null; return; }
+            String t = csv.trim();
+            if (t.isEmpty()) { this.regionLasso = null; return; }
+            String[] parts = t.split(",");
+            if (parts.length < 6 || (parts.length % 2) != 0) { this.regionLasso = null; return; }
+            int[] pts = new int[parts.length];
+            try {
+                for (int i = 0; i < parts.length; i++) pts[i] = Integer.parseInt(parts[i].trim());
+            } catch (NumberFormatException e) {
+                this.regionLasso = null;
+                return;
+            }
+            this.regionLasso = pts;
+            this.regionWarp = null; // 互斥
             if (!"region".equals(this.displaySource)) this.displaySource = "region";
         }
 
@@ -570,46 +612,230 @@ public class SecondWindowManager {
             drawQuad(texId, hw, hh);
         }
 
-        /** V3.35：扭曲分支自绘（独立方法，区域已裁剪传入）：窗口四角+偏移缩放→NDC 四顶点，UV=选框四角配对。 */
-
-        private void drawWarpedQuad(int texId, int rw, int rh, int rx, int ry) {
+        /** V3.40：8 点扭曲网格绘制（Coons patch）。窗口内 3x3 基准点+偏移缩放 → 4 条二次贝塞尔边界曲线
+         *  （每边=两角+边中共 3 控制点）→ Coons 补间内部 → 8x8 网格每格 2 三角形，TRIANGLES 一次画完。
+         *  4 点时代（4 角等价）退化检查：边中=直线控制 → 双线性，语义与旧版一致且更平滑（无对角折痕）。 */
+        private void drawWarpedMesh(int texId, int rw, int rh, int rx, int ry) {
             int[] wp = regionWarp;
-            if (wp == null || texId == 0 || imgTexW <= 0 || imgTexH <= 0) return;
+            if (wp == null || wp.length < 16 || texId == 0 || imgTexW <= 0 || imgTexH <= 0) return;
             float winW = Math.max(1, width), winH = Math.max(1, height);
-            // 选框四角基准（屏幕像素，顺时针 LT RT RB LB）
-            float bx = rx, by = ry, bx2 = rx + rw, by2 = ry + rh;
-            float[][] baseWin = {{0, 0}, {winW, 0}, {winW, winH}, {0, winH}}; // 与 LT/RT/RB/LB 对应的窗口像素位置
-            float[][] baseSel = {{bx, by}, {bx2, by}, {bx2, by2}, {bx, by2}};
-            // NDC 四顶点
-            float[] nx = new float[4], ny = new float[4];
-            for (int i = 0; i < 4; i++) {
-                float px = baseWin[i][0] + (wp[i * 2] - baseSel[i][0]) * (winW / rw);
-                float py = baseWin[i][1] + (wp[i * 2 + 1] - baseSel[i][1]) * (winH / rh);
-                nx[i] = px / winW * 2f - 1f;
-                ny[i] = 1f - py / winH * 2f;
+            float kx = winW / rw, ky = winH / rh;
+            int cx = rx + rw / 2, cy = ry + rh / 2;
+            // 选框基准 3x3（屏幕像素，顺时针 LT T RT R RB B LB L）
+            int[][] selB = {{rx, ry}, {cx, ry}, {rx + rw, ry}, {rx + rw, cy}, {rx + rw, ry + rh}, {cx, ry + rh}, {rx, ry + rh}, {rx, cy}};
+            // 窗口基准 3x3（像素，y 向下）
+            float hw = winW / 2f, hh = winH / 2f;
+            float[][] winB = {{0, 0}, {hw, 0}, {winW, 0}, {winW, hh}, {winW, winH}, {hw, winH}, {0, winH}, {0, hh}};
+            // 窗口实际 8 控制点 Q[i] = 基准 + (wp - selBase)×k
+            float[] qx = new float[8], qy = new float[8];
+            for (int i = 0; i < 8; i++) {
+                qx[i] = winB[i][0] + (wp[i * 2] - selB[i][0]) * kx;
+                qy[i] = winB[i][1] + (wp[i * 2 + 1] - selB[i][1]) * ky;
             }
-            // UV：选框四角 → 纹理（行0=底部，v0=区域底、v1=区域顶）；LT=(u0,v1) RT=(u1,v1) RB=(u1,v0) LB=(u0,v0)
-            float u0 = rx / (float) imgTexW;
-            float u1 = (rx + rw) / (float) imgTexW;
-            float v0 = (imgTexH - ry - rh) / (float) imgTexH;
-            float v1 = (imgTexH - ry) / (float) imgTexH;
+            // 纹理区域 UV（u 参数 0→1 = 区域左→右；v 参数 0=顶边(v1 大)→1=底边(v0)）
+            float u0 = rx / (float) imgTexW, u1 = (rx + rw) / (float) imgTexW;
+            float vTop = (imgTexH - ry) / (float) imgTexH, vBot = (imgTexH - ry - rh) / (float) imgTexH;
+            // 网格
+            final int N = 8;
+            float[] verts = new float[N * N * 6 * 4];
+            int vi = 0;
+            for (int j = 0; j < N; j++) {
+                float v0 = j / (float) N, v1p = (j + 1) / (float) N;
+                for (int i = 0; i < N; i++) {
+                    float u0p = i / (float) N, u1p = (i + 1) / (float) N;
+                    float[] s00 = coons(qx, qy, u0p, v0), s10 = coons(qx, qy, u1p, v0);
+                    float[] s01 = coons(qx, qy, u0p, v1p), s11 = coons(qx, qy, u1p, v1p);
+                    float[][] sq = {s00, s10, s01, s11}; // 00 10 01 11（窗口像素）
+                    float[][] uv = {
+                            {u0p, v0}, {u1p, v0}, {u0p, v1p}, {u1p, v1p}
+                    };
+                    // 两三角形：00-10-11 与 00-11-01（NDC 转换在顶点拾取时做）
+                    int[] t1 = {0, 1, 3}, t2 = {0, 3, 2};
+                    for (int t : t1) {
+                        verts[vi++] = sq[t][0] / winW * 2f - 1f;
+                        verts[vi++] = 1f - sq[t][1] / winH * 2f;
+                        verts[vi++] = uvToTex(uv[t][0], u0, u1);
+                        verts[vi++] = uvToTexV(uv[t][1], vTop, vBot);
+                    }
+                    for (int t : t2) {
+                        verts[vi++] = sq[t][0] / winW * 2f - 1f;
+                        verts[vi++] = 1f - sq[t][1] / winH * 2f;
+                        verts[vi++] = uvToTex(uv[t][0], u0, u1);
+                        verts[vi++] = uvToTexV(uv[t][1], vTop, vBot);
+                    }
+                }
+            }
             ensureQuadPipeline();
             if (textShader == 0 || textVao == 0) return;
             GL11.glClearColor(0f, 0f, 0f, 1f);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
-            // TRIANGLE_STRIP 序：LB RB LT RT → 索引 3,2,0,1（LT=0 RT=1 RB=2 LB=3）
-            float[][] uvs = {{u0, v1}, {u1, v1}, {u1, v0}, {u0, v0}}; // LT RT RB LB
-            int[] order = {3, 2, 0, 1}; // LB RB LT RT
-            float[] quad = new float[16];
-            for (int i = 0; i < 4; i++) {
-                int j = order[i];
-                quad[i * 4] = nx[j];
-                quad[i * 4 + 1] = ny[j];
-                quad[i * 4 + 2] = uvs[j][0];
-                quad[i * 4 + 3] = uvs[j][1];
+            drawTriangleSoup(texId, verts, vi / 4);
+        }
+
+        /** u 参数→纹理 u；v 参数→纹理 v（0=顶边 vTop，1=底边 vBot，线性）。 */
+        private static float uvToTex(float u, float tu0, float tu1) { return tu0 + (tu1 - tu0) * u; }
+        private static float uvToTexV(float v, float vTop, float vBot) { return vTop + (vBot - vTop) * v; }
+
+        /** Coons patch：四条二次贝塞尔边 + 双线性修正。qx/qy=8 控制点（LT T RT R RB B LB L）。 */
+        private static float[] coons(float[] qx, float[] qy, float u, float v) {
+            // 边曲线（屏幕像素 y 向下）：top(u)=LT→T→RT；bottom(u)=LB→B→RB；left(v)=LT→L→LB；right(v)=RT→R→RB
+            float[] top = qBez(qx, qy, 0, 1, 2, u);   // LT T RT
+            float[] bot = qBez(qx, qy, 6, 5, 4, u);   // LB B RB
+            float[] lef = qBez(qx, qy, 0, 7, 6, v);   // LT L LB
+            float[] rig = qBez(qx, qy, 2, 3, 4, v);   // RT R RB
+            // Coons：S = (1-v)top + v*bottom + (1-u)left + u*right - bilinear(四角)
+            float x = (1 - v) * top[0] + v * bot[0] + (1 - u) * lef[0] + u * rig[0]
+                    - bilin(qx[0], qx[2], qx[6], qx[4], u, v);
+            float y = (1 - v) * top[1] + v * bot[1] + (1 - u) * lef[1] + u * rig[1]
+                    - bilin(qy[0], qy[2], qy[6], qy[4], u, v);
+            return new float[]{x, y};
+        }
+
+        /** 双线性：LT RT LB RB 四角。 */
+        private static float bilin(float lt, float rt, float lb, float rb, float u, float v) {
+            return (1 - u) * (1 - v) * lt + u * (1 - v) * rt + (1 - u) * v * lb + u * v * rb;
+        }
+
+        /** 二次贝塞尔：控制点 a,b,c（qx/qy 数组下标），t∈[0,1]。 */
+        private static float[] qBez(float[] q, float[] r, int a, int b, int c, float t) {
+            float it = 1 - t;
+            return new float[]{
+                    it * it * q[a] + 2 * it * t * q[b] + t * t * q[c],
+                    it * it * r[a] + 2 * it * t * r[b] + t * t * r[c]
+            };
+        }
+
+        /** V3.40：套索绘制——ear-clipping 三角化多边形，圈内显示画面、圈外=窗口背景色。
+         *  显示映射：套索包围盒 letterbox 等比居中到窗口；三角形顶点=多边形点映射，UV=点直接对应整幅纹理。 */
+        private void drawLassoMesh(int texId) {
+            int[] lp = regionLasso;
+            if (lp == null || lp.length < 6 || texId == 0 || imgTexW <= 0 || imgTexH <= 0) return;
+            int n = lp.length / 2;
+            float winW = Math.max(1, width), winH = Math.max(1, height);
+            // 包围盒
+            float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+            for (int i = 0; i < n; i++) {
+                minX = Math.min(minX, lp[i * 2]); maxX = Math.max(maxX, lp[i * 2]);
+                minY = Math.min(minY, lp[i * 2 + 1]); maxY = Math.max(maxY, lp[i * 2 + 1]);
             }
-            ByteBuffer qb = ByteBuffer.allocateDirect(quad.length * 4).order(ByteOrder.nativeOrder());
-            for (float f : quad) qb.putFloat(f);
+            float bw = maxX - minX, bh = maxY - minY;
+            if (bw < 1 || bh < 1) return;
+            float sc = Math.min(winW / bw, winH / bh);
+            float offX = (winW - bw * sc) / 2f, offY = (winH - bh * sc) / 2f;
+            // 窗口像素坐标点集
+            float[] xs = new float[n], ys = new float[n];
+            for (int i = 0; i < n; i++) {
+                xs[i] = offX + (lp[i * 2] - minX) * sc;
+                ys[i] = offY + (lp[i * 2 + 1] - minY) * sc;
+            }
+            // 统一绕向（area>0）
+            if (polyArea(xs, ys) < 0) {
+                for (int i = 0, j = n - 1; i < j; i++, j--) {
+                    float t = xs[i]; xs[i] = xs[j]; xs[j] = t;
+                    t = ys[i]; ys[i] = ys[j]; ys[j] = t;
+                }
+            }
+            int[] tris = earClip(xs, ys, n);
+            if (tris == null || tris.length < 3) return;
+            // 三角形顶点（NDC+UV）；UV：点=屏幕像素=纹理像素坐标（v 翻转：行0=底部）
+            float[] verts = new float[tris.length * 4];
+            int vi = 0;
+            for (int idx : tris) {
+                float nx = xs[idx] / winW * 2f - 1f;
+                float ny = 1f - ys[idx] / winH * 2f;
+                float u = lp[idx * 2] / (float) imgTexW;
+                float v = 1f - lp[idx * 2 + 1] / (float) imgTexH;
+                verts[vi++] = nx; verts[vi++] = ny; verts[vi++] = u; verts[vi++] = v;
+            }
+            ensureQuadPipeline();
+            if (textShader == 0 || textVao == 0) return;
+            // 圈外=窗口背景色（用户可设 setBackgroundColor）
+            GL11.glClearColor(r, g, b, a);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            drawTriangleSoup(texId, verts, vi / 4);
+        }
+
+        /** 多边形有向面积（2×面积，未除2）。 */
+        private static float polyArea(float[] xs, float[] ys) {
+            float s = 0;
+            int n = xs.length;
+            for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                s += xs[i] * ys[j] - xs[j] * ys[i];
+            }
+            return s;
+        }
+
+        /** 叉积 (B-A)×(C-A) 在 2D。 */
+        private static float cross2(float ax, float ay, float bx, float by, float cx, float cy) {
+            return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        }
+
+        /** 点 p 是否在三角形 abc 内（含边，用同侧法，三角形已被保证方向一致）。 */
+        private static boolean pointInTri(float[] xs, float[] ys, int p, int a, int b, int c) {
+            float d1 = cross2(xs[a], ys[a], xs[b], ys[b], xs[p], ys[p]);
+            float d2 = cross2(xs[b], ys[b], xs[c], ys[c], xs[p], ys[p]);
+            float d3 = cross2(xs[c], ys[c], xs[a], ys[a], xs[p], ys[p]);
+            boolean neg = d1 < 0 || d2 < 0 || d3 < 0;
+            boolean pos = d1 > 0 || d2 > 0 || d3 > 0;
+            return !(neg && pos);
+        }
+
+        /** 耳剪法三角化（返回索引三角形 [i0,i1,i2,...]，失败 null）。要求点序 area>0（drawLassoMesh 已统一）。 */
+        private static int[] earClip(float[] xs, float[] ys, int n) {
+            if (n < 3) return null;
+            int[] idx = new int[n];
+            for (int i = 0; i < n; i++) idx[i] = i;
+            int m = n;
+            int[] tris = new int[(n - 2) * 3];
+            int tc = 0;
+            int guard = 0;
+            int limit = n * n + n;
+            while (m > 2 && guard++ < limit) {
+                boolean clipped = false;
+                for (int k = 0; k < m; k++) {
+                    int i0 = idx[(k + m - 1) % m];
+                    int i1 = idx[k];
+                    int i2 = idx[(k + 1) % m];
+                    if (cross2(xs[i0], ys[i0], xs[i1], ys[i1], xs[i2], ys[i2]) <= 1e-6f) continue; // 凹/共线
+                    boolean bad = false;
+                    for (int t = 0; t < m; t++) {
+                        int p = idx[t];
+                        if (p == i0 || p == i1 || p == i2) continue;
+                        if (pointInTri(xs, ys, p, i0, i1, i2)) { bad = true; break; }
+                    }
+                    if (bad) continue;
+                    tris[tc++] = i0; tris[tc++] = i1; tris[tc++] = i2;
+                    System.arraycopy(idx, k + 1, idx, k, m - k - 1);
+                    m--;
+                    clipped = true;
+                    break;
+                }
+                if (!clipped) {
+                    // 退化（共线点过多）：剪掉一个点防死循环
+                    if (m > 3) {
+                        System.arraycopy(idx, 1, idx, 0, m - 1);
+                        m--;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            if (tc < tris.length) {
+                int[] trimmed = new int[tc];
+                System.arraycopy(tris, 0, trimmed, 0, tc);
+                return tc >= 3 ? trimmed : null;
+            }
+            return tris;
+        }
+
+        /** 公共：三角面 soup 一次绘制（verts=[x,y,u,v]*count，GL_TRIANGLES）。 */
+        private void drawTriangleSoup(int texId, float[] verts, int count) {
+            if (texId == 0 || count < 3) return;
+            ByteBuffer qb = ByteBuffer.allocateDirect(count * 16).order(ByteOrder.nativeOrder());
+            for (int i = 0; i < count * 4; i++) qb.putFloat(verts[i]);
             qb.flip();
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, textVbo);
             GL15.glBufferData(GL15.GL_ARRAY_BUFFER, qb, GL15.GL_DYNAMIC_DRAW);
@@ -621,7 +847,7 @@ public class SecondWindowManager {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-            GL11.glDrawArrays(GL11.GL_TRIANGLE_STRIP, 0, 4);
+            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, count);
             GL30.glBindVertexArray(0);
             GL20.glUseProgram(0);
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
@@ -678,10 +904,13 @@ public class SecondWindowManager {
             float u1 = (rx + rw) / (float) imgTexW;
             float v0 = (imgTexH - ry - rh) / (float) imgTexH; // 区域底边（屏幕 y+rh 处）
             float v1 = (imgTexH - ry) / (float) imgTexH;      // 区域顶边（屏幕 y 处）
-            // V3.35 扭曲模式：四角点直接决定窗口内顶点位置（忽略旋转/镜像，避免语义叠加混乱）；
-            // 偏移缩放与框选预览视觉一致：窗口内位置 = 窗口四角 + (扭曲点-选框四角偏移)×(窗口尺寸/区域尺寸)
+            // V3.40 优先级：lasso（圈内截屏圈外背景色）> warp（8 点 Coons 变形）> 常规矩形（旋转/镜像）
+            if (regionLasso != null) {
+                drawLassoMesh(texId);
+                return;
+            }
             if (regionWarp != null) {
-                drawWarpedQuad(texId, rw, rh, rx, ry);
+                drawWarpedMesh(texId, rw, rh, rx, ry);
                 return;
             }
             // 镜像（先镜像后旋转，UV 轴翻转）
@@ -1823,11 +2052,21 @@ public class SecondWindowManager {
         }
     }
 
-    /** V3.35：设置四角扭曲（CSV "x1,y1,...,x4,y4" 顺时针 LT/RT/RB/LB，屏幕像素）；空串清除。 */
+    /** V3.35：设置四角扭曲（CSV "x1,y1,...,x4,y4" 顺时针 LT/RT/RB/LB，屏幕像素）；空串清除。
+     *  V3.40 同时兼容 8 点 16 数格式（LT T RT R RB B LB L）。 */
     public void setWindowRegionWarp(String id, String warpCsv) {
         ConfigurableWindow cw = windows.get(id);
         if (cw != null) {
             cw.setRegionWarp(warpCsv);
+        }
+    }
+
+    /** V3.40：设置套索（CSV "x1,y1,x2,y2,..." 屏幕像素，≥3 点）；空串清除。
+     *  圈内显示画面、圈外=窗口背景色；与扭曲互斥（设置一个清另一个）。 */
+    public void setWindowRegionLasso(String id, String lassoCsv) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) {
+            cw.setRegionLasso(lassoCsv);
         }
     }
 

@@ -504,6 +504,10 @@ public interface CodeContext {
     /** 查询 F3 是否已显示（有内容）。 */
     boolean hasF3Content();
 
+    /** V3.40：设置套索：CSV "x1,y1,x2,y2,..."（屏幕像素坐标，≥3 点闭合多边形）。
+     *  圈内显示实时画面、圈外=窗口背景色（配合 setBackgroundColor 实现透明感）；与扭曲互斥；空串清除。 */
+    void setWindowRegionLasso(String id, String lassoCsv);
+
     /**
      * 主窗口 F3 抑制开关。
      * @param suppressed true=小窗口镜像 F3 时，主窗口不再绘制 F3 文字（F3 完整迁移到小窗口）；

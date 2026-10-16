@@ -1254,6 +1254,12 @@ public class EntityContext implements CodeContext {
     }
 
     @Override
+    public void setWindowRegionLasso(String id, String lassoCsv) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowRegionLasso(id, lassoCsv);
+    }
+
+    @Override
     public boolean hasF3Content() {
         checkInterrupted();
         return codeblockmod.client.CodeBlockModClient.hasF3Content();

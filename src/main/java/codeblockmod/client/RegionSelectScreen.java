@@ -7,17 +7,22 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * V3.35：交互式框选界面（微信截图式）。
+ * V3.35/V3.40：交互式框选界面（微信截图式）。
  * 由编辑器「框选区域」按钮发起（LocalServer /regionSelect/start）：
- * IDLE（十字暗化）→ 拖框 DRAWING → 松手 ADJUST（8 控制点+可整框拖动+底部工具栏）；
- * 工具栏：确认/取消/旋转90°(循环)/左右镜像/上下镜像/扭曲（四角拖动变形 WARP 模式）。
+ * IDLE（十字暗化）→ 拖框 DRAWING → 松手 ADJUST（8 控制点+可整框拖动+底部工具栏）。
+ * 工具栏：确认/取消/旋转90°(循环)/左右镜像/上下镜像/扭曲（8 控制点变形 WARP 模式）/自由圈选（V3.40 LASSO 画笔模式）。
+ * V3.40 扭曲升级 4 角→8 点（LT T RT R RB B LB L 顺时针，四角+四边中点），更精细化变形。
+ * V3.40 自由圈选：鼠标当画笔勾画闭合区域，圈内截屏圈外透明（渲染端 ear-clipping 三角化）。
  * ESC=取消。isPauseScreen=false——世界继续渲染（截图内容实时可复现）。
  * 结果（屏幕像素坐标）写入 RegionSelectSession，编辑器轮询取走回填积木。
  */
 public class RegionSelectScreen extends Screen {
 
-    private enum Phase { IDLE, DRAWING, ADJUST, WARP }
+    private enum Phase { IDLE, DRAWING, ADJUST, WARP, LASSO, LASSO_ADJUST }
 
     private Phase phase = Phase.IDLE;
 
@@ -27,24 +32,32 @@ public class RegionSelectScreen extends Screen {
     private int dragAnchorX, dragAnchorY;
     // 调整基准（拖动开始时的选框快照）
     private int baseX, baseY, baseW, baseH;
-    // 拖动目标：0=移动整框 1..8=控制点（NW N NE E SE S SW W）9=开始新框
+    // 拖动目标：0=移动整框 1..8=控制点（NW N NE E SE S SW W）
     private int dragTarget = -1;
-    // 扭曲 4 点（GUI 坐标，顺时针 LT/RT/RB/LB），null=矩形未扭曲
+    // V3.40 扭曲 8 点（GUI 坐标，int[16]=x,y 交替，顺时针 LT T RT R RB B LB L），null=未扭曲
     private int[] warpPts;
-    // 扭曲拖动的点下标（0-3）
+    // 扭曲拖动的点下标（0-7）
     private int warpDragIdx = -1;
+    // V3.40 套索点（GUI 坐标，x,y 交替，lsN 点），null=未画
+    private int[] lassoPts;
+    private int lsN = 0;
+    private boolean lassoDrawing = false;
+    // 画笔采样缓存（GUI 坐标）
+    private final List<Integer> lassoLive = new ArrayList<>();
     // 效果（回填「区域效果」）
     private int rotIdx = 0;
     private int mirrorIdx = 0;
 
-    // 工具栏（GUI 坐标；init() 后计算）
+    // 工具栏（GUI 坐标；init() 后计算）。两套按钮：常规框选态 / 套索态
     private int barY;
-    private static final String[] TOOLS = { "确认", "取消", "旋转", "左右镜像", "上下镜像", "扭曲" };
+    private static final String[] TOOLS_NORM = { "确认", "取消", "旋转", "左右镜像", "上下镜像", "扭曲", "自由圈选" };
+    private static final String[] TOOLS_LASSO = { "确认", "取消", "重画" };
     private int toolW = 66, toolH = 20, toolGap = 4;
 
     private static final int COL_OVERLAY = 0x88000000;   // 屏外暗化
     private static final int COL_BORDER  = 0xFF00E5FF;   // 选框青色描边
     private static final int COL_POINT   = 0xFFFFE040;   // 控制点
+    private static final int COL_LASSO   = 0xFF7CFFB2;   // 套索绿
     private static final int COL_TEXT    = 0xFFFFFFFF;
 
     public RegionSelectScreen() {
@@ -59,18 +72,25 @@ public class RegionSelectScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        this.toolW = Math.max(toolW, (this.width - 16 - 6 * toolGap) / 7);
         this.barY = this.height - toolH - 6;
-        int barW = TOOLS.length * toolW + (TOOLS.length - 1) * toolGap;
-        this.toolW = Math.max(toolW, (this.width - 16 - (TOOLS.length - 1) * toolGap) / TOOLS.length);
-        this.barY = this.height - toolH - 6;
-        this.barStartX = (this.width - (TOOLS.length * toolW + (TOOLS.length - 1) * toolGap)) / 2;
-        if (barStartX < 4) barStartX = 4;
+        layoutBar();
     }
 
     private int barStartX = 0;
+    private String[] tools = TOOLS_NORM;
+
+    /** 按当前工具数组布置工具栏起始 x。 */
+    private void layoutBar() {
+        this.tools = (phase == Phase.LASSO || phase == Phase.LASSO_ADJUST) ? TOOLS_LASSO : TOOLS_NORM;
+        int barW = tools.length * toolW + (tools.length - 1) * toolGap;
+        this.barStartX = (this.width - barW) / 2;
+        if (barStartX < 4) barStartX = 4;
+    }
 
     /** 工具栏第 i 个按钮的 x。 */
     private int toolX(int i) {
+        layoutBar();
         return barStartX + i * (toolW + toolGap);
     }
 
@@ -87,22 +107,33 @@ public class RegionSelectScreen extends Screen {
             }
             case DRAWING -> {
                 dimOutside(gfx);
-                drawSelectionBox(gfx, false);
+                drawSelectionBox(gfx);
                 gfx.centeredText(this.font, selW + " x " + selH,
                         Math.min(Math.max(selX + selW / 2, 30), this.width - 30),
                         Math.max(selY - 12, 2), COL_TEXT);
             }
             case ADJUST -> {
                 dimOutside(gfx);
-                drawSelectionBox(gfx, false);
+                drawSelectionBox(gfx);
                 drawHandlePoints(gfx);
                 drawToolbar(gfx);
             }
             case WARP -> {
                 dimOutside(gfx);
-                drawWarpQuad(gfx);
+                drawWarpEdge(gfx);
                 drawToolbar(gfx);
-                gfx.centeredText(this.font, "扭曲模式：拖动四个角（点「扭曲」返回）", this.width / 2, 8, COL_TEXT);
+                gfx.centeredText(this.font, "扭曲：拖动 8 个控制点（四角+边中），点「扭曲」返回", this.width / 2, 8, COL_TEXT);
+            }
+            case LASSO -> {
+                gfx.fill(0, 0, this.width, this.height, COL_OVERLAY);
+                drawLassoLive(gfx, mouseX, mouseY);
+                gfx.centeredText(this.font, "自由圈选：按住左键像画笔一样勾画，松手闭合（ESC 取消）", this.width / 2, 8, COL_TEXT);
+            }
+            case LASSO_ADJUST -> {
+                gfx.fill(0, 0, this.width, this.height, COL_OVERLAY);
+                drawLassoShape(gfx);
+                drawToolbar(gfx);
+                gfx.centeredText(this.font, "圈内=截屏内容，圈外=透明。「确认」应用，「重画」再来一次", this.width / 2, 8, COL_TEXT);
             }
         }
     }
@@ -113,33 +144,25 @@ public class RegionSelectScreen extends Screen {
         gfx.fill(x - 1, 0, x + 1, this.height, 0x88FFFFFF);
     }
 
-    /** 选框：外部暗化由调用方决定；此处只画亮区+青色描边。 */
-    private void drawSelectionBox(GuiGraphicsExtractor gfx, boolean unused) {
+    /** 选框：青色描边+尺寸提示。 */
+    private void drawSelectionBox(GuiGraphicsExtractor gfx) {
         int x2 = selX + selW, y2 = selY + selH;
-        gfx.fill(selX, selY, x2, y2, 0x00000000); // 告诉录制器选区透明（保持底下画面）——仅占位，实际靠不填充
-        // 青色边框（4 条 fill）
         gfx.fill(selX - 1, selY - 1, x2 + 1, selY + 1, COL_BORDER);
         gfx.fill(selX - 1, y2 - 1, x2 + 1, y2 + 1, COL_BORDER);
         gfx.fill(selX - 1, selY - 1, selX + 1, y2 + 1, COL_BORDER);
         gfx.fill(x2 - 1, selY - 1, x2 + 1, y2 + 1, COL_BORDER);
-        // 尺寸提示
         gfx.centeredText(this.font, selX + "," + selY + "  " + selW + "x" + selH,
                 Math.min(Math.max(selX + selW / 2, 40), this.width - 40),
                 Math.max(selY - 12, 2), COL_TEXT);
     }
 
-    /** 屏外四块暗化（微信式聚焦）。 */
+    /** 屏外四块暗化（微信式聚焦）。扭曲/套索态由调用方全屏暗化。 */
     private void dimOutside(GuiGraphicsExtractor gfx) {
         int x2 = selX + selW, y2 = selY + selH;
-        if (warpPts == null) {
-            gfx.fill(0, 0, this.width, selY, COL_OVERLAY);
-            gfx.fill(0, y2, this.width, this.height, COL_OVERLAY);
-            gfx.fill(0, selY, selX, y2, COL_OVERLAY);
-            gfx.fill(x2, selY, this.width, y2, COL_OVERLAY);
-        } else {
-            gfx.fill(0, 0, this.width, this.height, COL_OVERLAY);
-            // 四边形内部重新覆盖成"透明"不可行（fill 只能叠色）——扭曲模式全屏暗化，选区靠青线标识
-        }
+        gfx.fill(0, 0, this.width, selY, COL_OVERLAY);
+        gfx.fill(0, y2, this.width, this.height, COL_OVERLAY);
+        gfx.fill(0, selY, selX, y2, COL_OVERLAY);
+        gfx.fill(x2, selY, this.width, y2, COL_OVERLAY);
     }
 
     /** 8 控制点（4 角+4 边中点）+ 实心方块绘制。 */
@@ -161,15 +184,44 @@ public class RegionSelectScreen extends Screen {
         };
     }
 
-    /** 扭曲四边形：4 点连线+4 角点。 */
-    private void drawWarpQuad(GuiGraphicsExtractor gfx) {
+    /** V3.40 扭曲 8 点：闭合折线（平滑预览用折线近似）+8 控制块。 */
+    private void drawWarpEdge(GuiGraphicsExtractor gfx) {
         int[] a = warpPts;
-        int[][] q = {{a[0], a[1]}, {a[2], a[3]}, {a[4], a[5]}, {a[6], a[7]}, {a[0], a[1]}};
-        for (int i = 0; i < 4; i++) {
-            line(gfx, q[i][0], q[i][1], q[i + 1][0], q[i + 1][1], COL_BORDER);
+        if (a == null) return;
+        int n = 8;
+        for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            line(gfx, a[i * 2], a[i * 2 + 1], a[j * 2], a[j * 2 + 1], COL_BORDER);
         }
-        for (int i = 0; i < 4; i++) {
-            gfx.fill(q[i][0] - 4, q[i][1] - 4, q[i][0] + 4, q[i][1] + 4, COL_POINT);
+        for (int i = 0; i < n; i++) {
+            gfx.fill(a[i * 2] - 4, a[i * 2 + 1] - 4, a[i * 2] + 4, a[i * 2 + 1] + 4, COL_POINT);
+        }
+    }
+
+    /** 套索正在画：已采样折线+到当前光标的虚连线（预览闭合方向）。 */
+    private void drawLassoLive(GuiGraphicsExtractor gfx, int mx, int my) {
+        if (lassoLive.size() >= 2) {
+            for (int i = 0; i + 3 < lassoLive.size(); i += 2) {
+                line(gfx, lassoLive.get(i), lassoLive.get(i + 1), lassoLive.get(i + 2), lassoLive.get(i + 3), COL_LASSO);
+            }
+        }
+        if (!lassoLive.isEmpty()) {
+            int first = lassoLive.get(0), fy = lassoLive.get(1);
+            line(gfx, mx, my, lassoLive.get(lassoLive.size() - 2), lassoLive.get(lassoLive.size() - 1), COL_LASSO);
+            // 起点标记（闭合锚）
+            gfx.fill(first - 3, fy - 3, first + 3, fy + 3, 0xFFFF7043);
+        }
+    }
+
+    /** LASSO_ADJUST：闭合多边形边线+顶点块。 */
+    private void drawLassoShape(GuiGraphicsExtractor gfx) {
+        if (lassoPts == null || lsN < 3) return;
+        for (int i = 0; i < lsN; i++) {
+            int j = (i + 1) % lsN;
+            line(gfx, lassoPts[i * 2], lassoPts[i * 2 + 1], lassoPts[j * 2], lassoPts[j * 2 + 1], COL_LASSO);
+        }
+        for (int i = 0; i < lsN; i++) {
+            gfx.fill(lassoPts[i * 2] - 3, lassoPts[i * 2 + 1] - 3, lassoPts[i * 2] + 3, lassoPts[i * 2 + 1] + 3, COL_POINT);
         }
     }
 
@@ -184,18 +236,19 @@ public class RegionSelectScreen extends Screen {
         }
     }
 
-    /** 底部工具栏。 */
+    /** 底部工具栏（按 phase 选按钮集）。 */
     private void drawToolbar(GuiGraphicsExtractor gfx) {
-        for (int i = 0; i < TOOLS.length; i++) {
-            int x = toolX(i);
-            // 高亮态：旋转/镜像当前值、扭曲模式激活
-            boolean active = (i == 2 && rotIdx > 0)
-                    || (i == 3 && mirrorIdx == 1) || (i == 4 && mirrorIdx == 2)
-                    || (i == 5 && phase == Phase.WARP);
+        layoutBar();
+        for (int i = 0; i < tools.length; i++) {
+            int x = barStartX + i * (toolW + toolGap);
+            boolean active = (tools[i].startsWith("旋转") && rotIdx > 0)
+                    || ("左右镜像".equals(tools[i]) && mirrorIdx == 1)
+                    || ("上下镜像".equals(tools[i]) && mirrorIdx == 2)
+                    || ("扭曲".equals(tools[i]) && phase == Phase.WARP);
             gfx.fill(x, barY, x + toolW, barY + toolH, active ? 0xFF00838F : 0xEE202020);
             gfx.fill(x, barY, x + toolW, barY + 1, COL_BORDER);
-            String label = TOOLS[i];
-            if (i == 2) label = "旋转" + (rotIdx * 90) + "°";
+            String label = tools[i];
+            if (label.startsWith("旋转")) label = "旋转" + (rotIdx * 90) + "°";
             gfx.centeredText(this.font, label, x + toolW / 2, barY + (toolH - 8) / 2, COL_TEXT);
         }
     }
@@ -217,26 +270,33 @@ public class RegionSelectScreen extends Screen {
                 selH = 0;
                 phase = Phase.DRAWING;
             }
-            case ADJUST, WARP -> {
+            case LASSO -> {
+                // 起笔（工具栏区不落笔——进入 LASSO 时点过按钮的那次 click 不会到这，此处直接起笔）
+                if (imy >= barY && imy <= barY + toolH) return true;
+                lassoLive.clear();
+                lassoLive.add(imx);
+                lassoLive.add(imy);
+                lassoDrawing = true;
+            }
+            case ADJUST, WARP, LASSO_ADJUST -> {
                 // 工具栏优先
                 if (imy >= barY && imy <= barY + toolH) {
-                    for (int i = 0; i < TOOLS.length; i++) {
-                        int x = toolX(i);
+                    layoutBar();
+                    for (int i = 0; i < tools.length; i++) {
+                        int x = barStartX + i * (toolW + toolGap);
                         if (imx >= x && imx <= x + toolW) {
-                            onToolClick(i);
+                            onToolClick(tools[i]);
                             return true;
                         }
                     }
                 }
                 if (phase == Phase.WARP) {
-                    // 扭曲：找最近角点
                     int idx = nearestWarpPoint(imx, imy);
                     if (idx >= 0) {
                         warpDragIdx = idx;
                         return true;
                     }
-                } else {
-                    // 控制点 / 框内移动
+                } else if (phase == Phase.ADJUST) {
                     int hit = hitHandle(imx, imy);
                     if (hit >= 0) {
                         dragTarget = hit;
@@ -253,6 +313,7 @@ public class RegionSelectScreen extends Screen {
                         return true;
                     }
                 }
+                // LASSO_ADJUST 点多边形外/内：无操作（只有工具栏）
             }
         }
         return true; // 本界面内吞掉一切点击（不透传游戏）
@@ -276,6 +337,16 @@ public class RegionSelectScreen extends Screen {
                     warpPts[i + 1] = clamp(imy, 0, this.height);
                 }
             }
+            case LASSO -> {
+                if (lassoDrawing && !lassoLive.isEmpty()) {
+                    int lx = lassoLive.get(lassoLive.size() - 2);
+                    int ly = lassoLive.get(lassoLive.size() - 1);
+                    if (Math.abs(imx - lx) + Math.abs(imy - ly) >= 3) {
+                        lassoLive.add(clamp(imx, 0, this.width));
+                        lassoLive.add(clamp(imy, 0, this.height));
+                    }
+                }
+            }
         }
         return true;
     }
@@ -288,9 +359,9 @@ public class RegionSelectScreen extends Screen {
             int ny = baseY + (my - dragAnchorY);
             selX = clamp(nx, 0, this.width - selW);
             selY = clamp(ny, 0, this.height - selH);
-            if (warpPts != null) { // 扭曲点跟随整框平移
+            if (warpPts != null) { // 扭曲 8 点跟随整框平移
                 int dx = selX - baseX, dy = selY - baseY;
-                for (int i = 0; i < 4; i++) {
+                for (int i = 0; i < 8; i++) {
                     warpPts[i * 2] += dx;
                     warpPts[i * 2 + 1] += dy;
                 }
@@ -323,12 +394,33 @@ public class RegionSelectScreen extends Screen {
                     phase = Phase.IDLE; // 太小忽略
                 }
             }
+            case LASSO -> {
+                if (lassoDrawing) {
+                    lassoDrawing = false;
+                    finishLassoStroke();
+                }
+            }
             default -> {
                 dragTarget = -1;
                 warpDragIdx = -1;
             }
         }
         return true;
+    }
+
+    /** 一笔画完：≥3 点转 LASSO_ADJUST，否则留在 LASSO 重画。 */
+    private void finishLassoStroke() {
+        int n = lassoLive.size() / 2;
+        if (n >= 3) {
+            lassoPts = new int[n * 2];
+            for (int i = 0; i < n * 2; i++) {
+                lassoPts[i] = lassoLive.get(i);
+            }
+            lsN = n;
+            phase = Phase.LASSO_ADJUST;
+            layoutBar();
+        }
+        // 点太少：留在 LASSO，提示继续画（lassoLive 已清或保留？重新起笔时 mouseClicked 会 clear）
     }
 
     @Override
@@ -348,43 +440,92 @@ public class RegionSelectScreen extends Screen {
 
     // ===== 工具行为 =====
 
-    private void onToolClick(int i) {
-        switch (i) {
-            case 0 -> confirm();          // 确认
-            case 1 -> onClose();           // 取消
-            case 2 -> rotIdx = (rotIdx + 1) % 4;  // 旋转 0/90/180/270
-            case 3 -> mirrorIdx = (mirrorIdx == 1) ? 0 : 1;   // 左右
-            case 4 -> mirrorIdx = (mirrorIdx == 2) ? 0 : 2;   // 上下
-            case 5 -> {                   // 扭曲切换
-                if (phase == Phase.WARP) {
-                    phase = Phase.ADJUST;
-                } else {
-                    if (warpPts == null) {
-                        int x2 = selX + selW, y2 = selY + selH;
-                        warpPts = new int[]{selX, selY, x2, selY, x2, y2, selX, y2};
-                    }
-                    phase = Phase.WARP;
-                }
+    private void onToolClick(String label) {
+        if ("确认".equals(label)) {
+            confirm();
+        } else if ("取消".equals(label)) {
+            onClose();
+        } else if ("重画".equals(label)) {
+            startLasso();
+        } else if (label.startsWith("旋转")) {
+            rotIdx = (rotIdx + 1) % 4;  // 旋转 0/90/180/270
+        } else if ("左右镜像".equals(label)) {
+            mirrorIdx = (mirrorIdx == 1) ? 0 : 1;
+        } else if ("上下镜像".equals(label)) {
+            mirrorIdx = (mirrorIdx == 2) ? 0 : 2;
+        } else if ("扭曲".equals(label)) {
+            if (phase == Phase.WARP) {
+                phase = Phase.ADJUST;
+            } else {
+                ensureWarp8();
+                phase = Phase.WARP;
             }
+        } else if ("自由圈选".equals(label)) {
+            startLasso();
         }
+    }
+
+    /** 进入套索模式（清扭曲互斥+清旧点）。 */
+    private void startLasso() {
+        warpPts = null;   // 套索与扭曲互斥
+        lassoPts = null;
+        lsN = 0;
+        lassoLive.clear();
+        phase = Phase.LASSO;
+        layoutBar();
+    }
+
+    /** 扭曲 8 点初始化（四角+四边中=选框 3x3 边界点）。 */
+    private void ensureWarp8() {
+        if (warpPts != null) return;
+        lassoPts = null; // 互斥
+        lsN = 0;
+        int x2 = selX + selW, y2 = selY + selH;
+        int cx = selX + selW / 2, cy = selY + selH / 2;
+        // 顺时针 LT T RT R RB B LB L
+        warpPts = new int[]{
+                selX, selY, cx, selY, x2, selY,
+                x2, cy,
+                x2, y2, cx, y2, selX, y2,
+                selX, cy
+        };
     }
 
     /** 确认：GUI 坐标 → 屏幕像素，写会话。 */
     private void confirm() {
         Minecraft mc = Minecraft.getInstance();
         double scale = (double) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getGuiScaledWidth());
+        // 套索态：区域=套索包围盒；warp 态：区域=当前选框
+        if (phase == Phase.LASSO_ADJUST && lassoPts != null && lsN >= 3) {
+            int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+            for (int i = 0; i < lsN; i++) {
+                minX = Math.min(minX, lassoPts[i * 2]);
+                maxX = Math.max(maxX, lassoPts[i * 2]);
+                minY = Math.min(minY, lassoPts[i * 2 + 1]);
+                maxY = Math.max(maxY, lassoPts[i * 2 + 1]);
+            }
+            selX = minX; selY = minY;
+            selW = Math.max(1, maxX - minX); selH = Math.max(1, maxY - minY);
+        }
         int px = (int) Math.round(selX * scale);
         int py = (int) Math.round(selY * scale);
         int pw = Math.max(1, (int) Math.round(selW * scale));
         int ph = Math.max(1, (int) Math.round(selH * scale));
         int[] pWarp = null;
         if (warpPts != null) {
-            pWarp = new int[8];
-            for (int i = 0; i < 8; i++) {
+            pWarp = new int[16];
+            for (int i = 0; i < 16; i++) {
                 pWarp[i] = (int) Math.round(warpPts[i] * scale);
             }
         }
-        RegionSelectSession.finish(px, py, pw, ph, rotIdx, mirrorIdx, pWarp);
+        int[] pLasso = null;
+        if (lassoPts != null && lsN >= 3) {
+            pLasso = new int[lsN * 2];
+            for (int i = 0; i < lsN * 2; i++) {
+                pLasso[i] = (int) Math.round(lassoPts[i] * scale);
+            }
+        }
+        RegionSelectSession.finish(px, py, pw, ph, rotIdx, mirrorIdx, pWarp, pLasso);
         mc.setScreenAndShow(null);
     }
 
@@ -399,12 +540,13 @@ public class RegionSelectScreen extends Screen {
         return -1;
     }
 
-    /** 扭曲 4 角最近点命中（半径 8）。 */
+    /** 扭曲 8 点最近点命中（切比雪夫距离半径 8）。 */
     private int nearestWarpPoint(int mx, int my) {
+        if (warpPts == null) return -1;
         int best = -1;
         int bestD = 9;
-        for (int i = 0; i < 4; i++) {
-            int d = Math.abs(mx - warpPts[i * 2]) + Math.abs(my - warpPts[i * 2 + 1]);
+        for (int i = 0; i < 8; i++) {
+            int d = Math.max(Math.abs(mx - warpPts[i * 2]), Math.abs(my - warpPts[i * 2 + 1]));
             if (d < bestD) {
                 bestD = d;
                 best = i;

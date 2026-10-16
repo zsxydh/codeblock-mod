@@ -238,9 +238,19 @@ public class LocalServer {
                     int[] wp = codeblockmod.client.RegionSelectSession.warp;
                     StringBuilder w = new StringBuilder();
                     if (wp != null) {
-                        for (int i = 0; i < 8; i++) {
+                        // V3.40 8 点（16 数）；防御旧 4 点（8 数）原样输出
+                        int wn = Math.min(wp.length / 2, 8) * 2;
+                        for (int i = 0; i < wn; i++) {
                             if (i > 0) w.append(',');
                             w.append(wp[i]);
+                        }
+                    }
+                    int[] lp = codeblockmod.client.RegionSelectSession.lasso;
+                    StringBuilder l = new StringBuilder();
+                    if (lp != null && lp.length >= 6) {
+                        for (int i = 0; i < lp.length; i++) {
+                            if (i > 0) l.append(',');
+                            l.append(lp[i]);
                         }
                     }
                     json = "{\"state\":\"done\",\"x\":" + codeblockmod.client.RegionSelectSession.x
@@ -249,7 +259,8 @@ public class LocalServer {
                             + ",\"h\":" + codeblockmod.client.RegionSelectSession.h
                             + ",\"rot\":" + codeblockmod.client.RegionSelectSession.rot
                             + ",\"mirror\":" + codeblockmod.client.RegionSelectSession.mirror
-                            + ",\"warp\":" + jsonStringLit(w.toString()) + "}";
+                            + ",\"warp\":" + jsonStringLit(w.toString())
+                            + ",\"lasso\":" + jsonStringLit(l.toString()) + "}";
                     codeblockmod.client.RegionSelectSession.reset(); // 读走即复位（下次 start 全新会话）
                     break;
                 }

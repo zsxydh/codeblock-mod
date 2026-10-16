@@ -1966,6 +1966,16 @@ Blockly.common.defineBlocksWithJsonArray([
     "extensions": ["cb_taskbar_icon_menu"]
   },
   {
+    "type": "cb_region_lasso",
+    "message0": "区域套索 编号%1 顶点坐标%2",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_input", "name": "LASSO", "text": "" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "自由圈选：只显示被圈起来的画面，圈外=窗口背景色（配合\u300c窗口背景色\u300d积木可做出异形窗口效果）。格式：x1,y1,x2,y2,...（屏幕像素，≥3 个点的闭合多边形）。填空=清除恢复矩形。推荐用顶栏「🔲框选区域」→「自由圈选」拖出来自动回填，不必手填。与「区域扭曲」互斥。"
+  },
+  {
     "type": "cb_get_f3_text",
     "message0": "获取F3文字",
     "output": "String",
@@ -2828,6 +2838,11 @@ javaGenerator.forBlock = {
     var warp = String(block.getFieldValue("WARP") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').trim();
     return "ctx.setWindowRegionWarp(" + id + ", \"" + warp + "\");\n";
   },
+  "cb_region_lasso": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var lasso = String(block.getFieldValue("LASSO") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').trim();
+    return "ctx.setWindowRegionLasso(" + id + ", \"" + lasso + "\");\n";
+  },
   "cb_window_taskbar_group": function (block) {
     var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     var group = JSON.stringify(String(block.getFieldValue("GROUP") || "").trim());
@@ -3169,6 +3184,7 @@ var toolbox = {
       { "kind": "block", "type": "cb_region_mirror" },
       { "kind": "block", "type": "cb_region_effect" },
       { "kind": "block", "type": "cb_region_warp" },
+      { "kind": "block", "type": "cb_region_lasso" },
       { "kind": "block", "type": "cb_window_taskbar_group" },
       { "kind": "block", "type": "cb_custom_screen_mirror" },
       { "kind": "block", "type": "cb_get_f3_text" },
@@ -3577,7 +3593,8 @@ document.getElementById("openJava").onclick = function () {
  + (j.warp ? "（含扭曲）" : ""));
         showConsole("框选完成：X=" + j.x + " Y=" + j.y + " 宽=" + j.w + " 高=" + j.h
           + " 旋转=" + (j.rot * 90) + "° 镜像=" + (j.mirror === 1 ? "左右" : j.mirror === 2 ? "上下" : "无")
-          + (j.warp ? "\n扭曲四角: " + j.warp : "")
+          + (j.warp ? "\n扭曲 8 控制点: " + j.warp : "")
+          + (j.lasso ? "\n套索点: " + j.lasso : "")
           + "\n参数已回填到「复刻屏幕区域」相关积木（选中优先，否则第一个，没有则自动新建）。", false);
         return;
       }
@@ -3680,6 +3697,24 @@ document.getElementById("openJava").onclick = function () {
         if (warp.render) warp.render();
       }
       warp.setFieldValue(String(j.warp), "WARP");
+    }
+    if (j.lasso) {
+      var las = findBlock("cb_region_lasso");
+      if (!las) {
+        las = ws.newBlock("cb_region_lasso");
+        try {
+          if (reg.nextConnection && las.previousConnection) {
+            var tail2 = reg;
+            while (tail2.getNextBlock()) tail2 = tail2.getNextBlock();
+            tail2.nextConnection.connect(las.previousConnection);
+          } else {
+            las.moveBy(120, 220);
+          }
+        } catch (e) { las.moveBy(120, 220); }
+        if (las.initSvg) las.initSvg();
+        if (las.render) las.render();
+      }
+      las.setFieldValue(String(j.lasso), "LASSO");
     }
   }
 document.getElementById("renameBtn").onclick = function () {

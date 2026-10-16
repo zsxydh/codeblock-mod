@@ -19,8 +19,10 @@ public final class RegionSelectSession {
     public static volatile int rot;
     /** 镜像 0=无 1=左右 2=上下。 */
     public static volatile int mirror;
-    /** 扭曲 4 点（屏幕像素，顺时针 LT/RT/RB/LB；null=未扭曲）。 */
+    /** V3.35 扭曲 4 点（V3.40 升级：屏幕像素，int[16]=x,y 交替，顺时针 LT T RT R RB B LB L；null=未扭曲）。 */
     public static volatile int[] warp;
+    /** V3.40 套索点（屏幕像素，int[2n]=x,y 交替，n≥3；null=未套索）。 */
+    public static volatile int[] lasso;
 
     private RegionSelectSession() {}
 
@@ -31,13 +33,16 @@ public final class RegionSelectSession {
         rot = 0;
         mirror = 0;
         warp = null;
+        lasso = null;
     }
 
-    /** 完成并记录结果（RegionSelectScreen 打勾时调，主线程）。 */
-    public static void finish(int px, int py, int pw, int ph, int pRot, int pMirror, int[] pWarp) {
+    /** 完成并记录结果（RegionSelectScreen 打勾时调，主线程）。
+     *  pWarp=null=无扭曲；pLasso=null=无套索（两者互斥，Screen 侧保证）。 */
+    public static void finish(int px, int py, int pw, int ph, int pRot, int pMirror, int[] pWarp, int[] pLasso) {
         x = px; y = py; w = pw; h = ph;
         rot = pRot; mirror = pMirror;
         warp = pWarp;
+        lasso = pLasso;
         state = State.DONE;
     }
 

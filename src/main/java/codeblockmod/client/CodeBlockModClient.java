@@ -641,6 +641,12 @@ public class CodeBlockModClient implements ClientModInitializer {
         SecondWindowManager.getInstance().setWindowTaskbarGroup(id, group, iconPath);
     }
 
+    /** V3.40：设置套索（CSV "x1,y1,x2,y2,..." 屏幕像素，≥3 点）；空串清除。
+     *  圈内显示画面、圈外=窗口背景色；与扭曲互斥。 */
+    public static void setSecondWindowRegionLasso(String id, String lassoCsv) {
+        SecondWindowManager.getInstance().setWindowRegionLasso(id, lassoCsv);
+    }
+
     /** 开启/关闭「预设自动识别」（作用于内置单例第二窗口）：按主窗口当前界面自动切 screenshot 并自动对齐尺寸。 */
     public static void setSecondWindowPresetEnabled(boolean enabled) {
         if (secondWindowRenderer != null) {
