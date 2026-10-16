@@ -506,6 +506,100 @@ var CMD_BLOCKS = [
 ];
 
 // ===== 自定义积木（JSON 定义）=====
+
+// ⚠️ V3.39 重要教训：defineBlocksWithJsonArray 是纯 JSON API，定义对象里的 "init" 函数会被静默忽略
+//（历史版 4 个带 init 的积木全部哑火：颜色/黑屏/区域效果 的字段显隐从未生效，任务栏分组的右键专属菜单从未出现）。
+// 正确机制 = Blockly.Extensions.register（实例化时以 this=积木实例 执行，保证跑）。以下 4 个扩展对应改造。
+Blockly.Extensions.register("cb_color_custom_swatch", function () {
+  var self = this;
+  var hexField = self.getField("CUSTOM_HEX");
+  var swatch = self.getField("COLOR_SWATCH");
+
+  // 用当前 CUSTOM_HEX 刷新色块显示的图片（本版 Blockly 无 field_colour，改用 field_image + 原生取色器）
+  function updateSwatch() {
+    if (!swatch) return;
+    var hex = (self.getFieldValue("CUSTOM_HEX") || "FF55AA").trim().toUpperCase().replace(/^#/, "");
+    if (hex.length === 8) hex = hex.slice(2);
+    if (!/^[0-9A-F]{6}$/.test(hex)) hex = "FF55AA";
+    var uri = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='18'%20height='18'%3E%3Crect%20width='18'%20height='18'%20fill='%23" + hex + "'%20stroke='%23000'/%3E%3C/svg%3E";
+    swatch.setValue(uri);
+  }
+
+  function syncVisibility() {
+    var isCustom = (self.getFieldValue("COLOR") || "0xFFFFFFFF") === "CUSTOM";
+    if (hexField && hexField.setVisible) hexField.setVisible(isCustom);
+    if (swatch && swatch.setVisible) swatch.setVisible(isCustom);
+    if (isCustom) updateSwatch();
+  }
+
+  syncVisibility();
+
+  var colorField = self.getField("COLOR");
+  if (colorField) {
+    colorField.onChange = function () { syncVisibility(); };
+  }
+  if (hexField) {
+    hexField.onChange = function () {
+      if ((self.getFieldValue("COLOR") || "") === "CUSTOM") updateSwatch();
+    };
+  }
+  // 点击色块 → 调起原生取色器（全局函数），选色后写回 CUSTOM_HEX 并刷新色块
+  if (swatch && swatch.setOnClickHandler) {
+    swatch.setOnClickHandler(function () {
+      if (typeof openColorPickerForBlock === "function") openColorPickerForBlock(self);
+    });
+  }
+});
+
+// 黑屏积木：选「主窗口」时隐藏窗口编号输入框，选「小窗口」才显示
+Blockly.Extensions.register("cb_suppress_id_visibility", function () {
+  var self = this;
+  var idField = self.getInput("ID");
+  function syncVisibility() {
+    var isWin = (self.getFieldValue("TARGET") || "MAIN") === "WIN";
+    if (idField && idField.setVisible) idField.setVisible(isWin);
+  }
+  syncVisibility();
+  var targetField = self.getField("TARGET");
+  if (targetField) targetField.onChange = function () { syncVisibility(); };
+});
+
+// 区域效果积木：旋转选「手动角度」时才显示度数输入框
+Blockly.Extensions.register("cb_region_deg_visibility", function () {
+  var self = this;
+  var degField = self.getInput("DEG");
+  function syncVisibility() {
+    var isManual = (self.getFieldValue("ROT") || "0") === "MANUAL";
+    if (degField && degField.setVisible) degField.setVisible(isManual);
+  }
+  syncVisibility();
+  var rotField = self.getField("ROT");
+  if (rotField) rotField.onChange = function () { syncVisibility(); };
+});
+
+// 任务栏分组积木：右键专属菜单（从文件选择图标 / 清空图标）
+Blockly.Extensions.register("cb_taskbar_icon_menu", function () {
+  var self = this;
+  this.customContextMenu = function (options) {
+    options.push({
+      text: "📁 从文件选择图标（res/icons/）",
+      enabled: true,
+      callback: function () {
+        showIconPicker(function (name) {
+          self.setFieldValue(name, "ICON");
+        });
+      }
+    });
+    options.push({
+      text: "🧹 清空图标（用默认 LOGO）",
+      enabled: true,
+      callback: function () {
+        self.setFieldValue("", "ICON");
+      }
+    });
+  };
+});
+
 Blockly.common.defineBlocksWithJsonArray([
   // ========== 输入/输出（扩充版）==========
   {
@@ -1745,46 +1839,7 @@ Blockly.common.defineBlocksWithJsonArray([
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
     "tooltip": "在窗口内显示文字。位置X/Y=窗口内像素坐标（可为数字/积木/表达式，可做动效 0,0→10,10）；不填或填 -1=跟随对齐（默认左上角，推荐）。注意：不是窗口在屏幕上的位置！越界自动钳到窗口当前大小。超宽自动折行、放不下自动缩小字号，文字始终完整显示。颜色=预设；选『自定义』时右边出现十六进制输入框+调色板按钮，可手输 hex 或点调色板选色。",
-    "init": function () {
-      var self = this;
-      var hexField = self.getField("CUSTOM_HEX");
-      var swatch = self.getField("COLOR_SWATCH");
-
-      // 用当前 CUSTOM_HEX 刷新色块显示的图片（本版 Blockly 无 field_colour，改用 field_image + 原生取色器）
-      function updateSwatch() {
-        if (!swatch) return;
-        var hex = (self.getFieldValue("CUSTOM_HEX") || "FF55AA").trim().toUpperCase().replace(/^#/, "");
-        if (hex.length === 8) hex = hex.slice(2);
-        if (!/^[0-9A-F]{6}$/.test(hex)) hex = "FF55AA";
-        var uri = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='18'%20height='18'%3E%3Crect%20width='18'%20height='18'%20fill='%23" + hex + "'%20stroke='%23000'/%3E%3C/svg%3E";
-        swatch.setValue(uri);
-      }
-
-      function syncVisibility() {
-        var isCustom = (self.getFieldValue("COLOR") || "0xFFFFFFFF") === "CUSTOM";
-        if (hexField && hexField.setVisible) hexField.setVisible(isCustom);
-        if (swatch && swatch.setVisible) swatch.setVisible(isCustom);
-        if (isCustom) updateSwatch();
-      }
-
-      syncVisibility();
-
-      var colorField = self.getField("COLOR");
-      if (colorField) {
-        colorField.onChange = function () { syncVisibility(); };
-      }
-      if (hexField) {
-        hexField.onChange = function () {
-          if ((self.getFieldValue("COLOR") || "") === "CUSTOM") updateSwatch();
-        };
-      }
-      // 点击色块 → 调起原生取色器（全局函数），选色后写回 CUSTOM_HEX 并刷新色块
-      if (swatch && swatch.setOnClickHandler) {
-        swatch.setOnClickHandler(function () {
-          if (typeof openColorPickerForBlock === "function") openColorPickerForBlock(self);
-        });
-      }
-    }
+    "extensions": ["cb_color_custom_swatch"]
   },
   {
     "type": "cb_set_configurable_window_title",
@@ -1847,17 +1902,7 @@ Blockly.common.defineBlocksWithJsonArray([
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
     "tooltip": "黑屏开关。选主窗口=整个主窗口黑屏；选小窗口=指定编号的小窗口黑屏（跳过内容渲染，只清背景色）。窗口编号仅在选小窗口时生效。",
-    "init": function () {
-      var self = this;
-      var idField = self.getInput("ID");
-      function syncVisibility() {
-        var isWin = (self.getFieldValue("TARGET") || "MAIN") === "WIN";
-        if (idField && idField.setVisible) idField.setVisible(isWin);
-      }
-      syncVisibility();
-      var targetField = self.getField("TARGET");
-      if (targetField) targetField.onChange = function () { syncVisibility(); };
-    }
+    "extensions": ["cb_suppress_id_visibility"]
   },
   {
     "type": "cb_region_mirror",
@@ -1885,17 +1930,7 @@ Blockly.common.defineBlocksWithJsonArray([
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
     "tooltip": "设置『复刻屏幕区域』窗口的显示效果：旋转（预设 0/90/180/270 度，或选手动角度填任意度数，顺时针）+ 镜像（左右翻转/上下翻转）。任意角度为顶点旋转实现，零渲染开销；旋转后越界自动等比缩小适配窗口；两者可叠加。",
-    "init": function () {
-      var self = this;
-      var degField = self.getInput("DEG");
-      function syncVisibility() {
-        var isManual = (self.getFieldValue("ROT") || "0") === "MANUAL";
-        if (degField && degField.setVisible) degField.setVisible(isManual);
-      }
-      syncVisibility();
-      var rotField = self.getField("ROT");
-      if (rotField) rotField.onChange = function () { syncVisibility(); };
-    }
+    "extensions": ["cb_region_deg_visibility"]
   },
   {
     "type": "cb_custom_screen_mirror",
@@ -1928,27 +1963,7 @@ Blockly.common.defineBlocksWithJsonArray([
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
     "tooltip": "把小窗口变成独立应用：在 Windows 任务栏上单独占一个图标，不再和 MC 主窗口堆在一个图标里。\n【组名】相同的窗口自动堆叠成同一个图标（分类）；填空=恢复默认（回到和 MC 主窗口堆一起）。组名可以用中文（如：监视/地图/仪表盘）。\n【图标】默认用 CodeBlock Mod 的 LOGO。可填相对路径（存档 res/icons/ 目录下，如 map.png，与 program/media 同级）或绝对路径（如 C:\\icons\\map.png）；找不到时回退默认 LOGO。\n右键积木 → 「从文件选择图标」可直接点选 res/icons/ 里的图片。图标可重复设置，改了立即生效。",
-    "init": function () {
-      var self = this;
-      self.customContextMenu = function (options) {
-        options.push({
-          text: "📁 从文件选择图标（res/icons/）",
-          enabled: true,
-          callback: function () {
-            showIconPicker(function (name) {
-              self.setFieldValue(name, "ICON");
-            });
-          }
-        });
-        options.push({
-          text: "🧹 清空图标（用默认 LOGO）",
-          enabled: true,
-          callback: function () {
-            self.setFieldValue("", "ICON");
-          }
-        });
-      };
-    }
+    "extensions": ["cb_taskbar_icon_menu"]
   },
   {
     "type": "cb_get_f3_text",
