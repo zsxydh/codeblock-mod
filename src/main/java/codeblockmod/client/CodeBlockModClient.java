@@ -198,11 +198,11 @@ public class CodeBlockModClient implements ClientModInitializer {
         IntegratedServer server = client.getSingleplayerServer();
         if (server == null) {
             if (blockId == null || blockId.isEmpty()) {
-                clientPlayer.sendSystemMessage(Component.literal("§7[代码方块] 方块 ID 尚未同步，请稍等一秒后再试。"));
+                clientPlayer.sendSystemMessage(Component.translatable("codeblockmod.msg.id_wait"));
                 return;
             }
             RenamePacket.sendManualRun(blockId);
-            clientPlayer.sendSystemMessage(Component.literal("§a[代码方块] 已请求服务器手动运行 id=" + blockId + "。"));
+            clientPlayer.sendSystemMessage(Component.translatable("codeblockmod.msg.run_requested", blockId));
             return;
         }
         ResourceKey<Level> dim = client.level.dimension();
@@ -216,8 +216,9 @@ public class CodeBlockModClient implements ClientModInitializer {
             slevel.updateNeighbourForOutputSignal(pos, slevel.getBlockState(pos).getBlock());
             ServerPlayer sp = server.getPlayerList().getPlayer(uuid);
             if (sp != null) {
-                sp.sendSystemMessage(Component.literal("[代码方块] ✦ 已手动运行 id=" + cbe.getBlockId()
-                        + (cbe.isError() ? (" | 错误: " + cbe.getStatus()) : " | 运行正常")));
+                sp.sendSystemMessage(cbe.isError()
+                        ? Component.translatable("codeblockmod.msg.manual_run_err", cbe.getBlockId(), clientPlayer.getName().getString(), cbe.getStatus())
+                        : Component.translatable("codeblockmod.msg.manual_run", cbe.getBlockId(), clientPlayer.getName().getString()));
             }
         });
     }
@@ -230,7 +231,7 @@ public class CodeBlockModClient implements ClientModInitializer {
             return;
         }
         if (httpPort <= 0) {
-            player.sendSystemMessage(Component.literal("§e[代码方块] 本地编辑器服务未启动，无法在浏览器打开。"));
+                player.sendSystemMessage(Component.translatable("codeblockmod.msg.editor_off"));
             return;
         }
         String url = "http://127.0.0.1:" + httpPort + "/editor.html?id=" + id + "&_t=" + System.currentTimeMillis();
@@ -242,7 +243,7 @@ public class CodeBlockModClient implements ClientModInitializer {
                             + " 可手动运行一次，保存后 MC 约 1 秒自动应用。"));
         } catch (Exception e) {
             player.sendSystemMessage(Component.literal("§e[代码方块] 无法自动打开浏览器，请手动访问：§b" + url));
-            player.sendSystemMessage(Component.literal("§7原因：" + e.getMessage()));
+                player.sendSystemMessage(Component.translatable("codeblockmod.msg.reason", e.getMessage()));
         }
     }
 
@@ -254,7 +255,7 @@ public class CodeBlockModClient implements ClientModInitializer {
             return;
         }
         if (httpPort <= 0) {
-            player.sendSystemMessage(Component.literal("§e[代码方块] 本地编辑器服务未启动。"));
+            player.sendSystemMessage(Component.translatable("codeblockmod.msg.editor_off2"));
             return;
         }
         String url = "http://127.0.0.1:" + httpPort + "/editor.html?id=" + id + "&rename=1&_t=" + System.currentTimeMillis();
@@ -371,18 +372,18 @@ public class CodeBlockModClient implements ClientModInitializer {
         IntegratedServer server = mc.getSingleplayerServer();
         if (server == null) {
             if (oldId == null || oldId.isEmpty() || newName == null || newName.isEmpty()) {
-                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§e[代码方块] 方块 ID 尚未同步，无法改名。"));
+                if (mc.player != null) mc.player.sendSystemMessage(Component.translatable("codeblockmod.msg.id_not_synced2"));
                 return;
             }
             RenamePacket.sendRename(oldId, newName);
-            if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§a[代码方块] 已请求服务器改名。"));
+            if (mc.player != null) mc.player.sendSystemMessage(Component.translatable("codeblockmod.msg.rename_requested"));
             return;
         }
         ResourceKey<Level> dim = mc.level.dimension();
         server.execute(() -> {
             CodeBlockEntity be = CodeBlockEntity.findById(oldId);
             if (be == null) {
-                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§e[代码方块] 未找到要改名的方块（id=" + oldId + "）。"));
+                if (mc.player != null) mc.player.sendSystemMessage(Component.translatable("codeblockmod.msg.rename_not_found", oldId));
                 return;
             }
             String before = be.getBlockId();
@@ -401,11 +402,11 @@ public class CodeBlockModClient implements ClientModInitializer {
         IntegratedServer server = mc.getSingleplayerServer();
         if (server == null) {
             if (blockId == null || blockId.isEmpty()) {
-                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§e[代码方块] 方块 ID 尚未同步。"));
+                if (mc.player != null) mc.player.sendSystemMessage(Component.translatable("codeblockmod.msg.id_not_synced3"));
                 return;
             }
             RenamePacket.sendTogglePause(blockId);
-            if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§a[代码方块] 已请求服务器切换暂停/继续。"));
+            if (mc.player != null) mc.player.sendSystemMessage(Component.translatable("codeblockmod.msg.pause_toggled"));
             return;
         }
         server.execute(() -> {

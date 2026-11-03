@@ -49,7 +49,7 @@ public class BlocklyScreen extends Screen {
     private MCEFApi.Initialization.Stage lastStage = null;
 
     public BlocklyScreen(String blockId, String program) {
-        super(Component.literal("代码方块 · 图形化编辑器"));
+        super(Component.translatable("codeblockmod.screen.editor"));
         this.blockId = blockId;
         this.program = program == null ? "" : program;
     }

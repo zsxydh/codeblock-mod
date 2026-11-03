@@ -79,8 +79,9 @@ public class CodeBlock extends Block implements EntityBlock {
         if (level.getBlockEntity(pos) instanceof CodeBlockEntity be) {
             be.forceReload();
             level.updateNeighbourForOutputSignal(pos, state.getBlock());
-            player.sendSystemMessage(Component.literal("[代码方块] id=" + be.getBlockId() + " | 状态="
-                    + (be.isError() ? ("错误: " + be.getStatus()) : "已加载/运行正常")));
+            player.sendSystemMessage(be.isError()
+                    ? Component.translatable("codeblockmod.msg.block_info_err", be.getBlockId(), be.getStatus())
+                    : Component.translatable("codeblockmod.msg.block_info", be.getBlockId()));
         }
         return InteractionResult.SUCCESS;
     }

@@ -345,7 +345,7 @@ public class EntityContext implements CodeContext {
         }
 
         HoverEvent hoverEvent = new HoverEvent.ShowText(
-                Component.literal("\u00a77" + (isUrl ? "点击打开链接" : "点击执行命令")));
+                Component.translatable(isUrl ? "codeblockmod.msg.click_open" : "codeblockmod.msg.click_run"));
 
         Style style = Style.EMPTY
                 .withColor(isUrl ? net.minecraft.ChatFormatting.BLUE : net.minecraft.ChatFormatting.GREEN)

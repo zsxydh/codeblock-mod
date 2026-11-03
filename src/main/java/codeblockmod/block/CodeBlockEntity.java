@@ -315,7 +315,7 @@ public class CodeBlockEntity extends BlockEntity {
         PENDING_RESTORE.put(restoreKey(hs.dim, hs.pos), hs);
         lvl.removeBlock(getBlockPos(), false);   // setBlock(air) → 触发 setRemoved（从 ACTIVE 移除）
         if (miner != null) {
-            miner.sendSystemMessage(Component.literal("你成功的把\"代码方块\"挖掉了"));
+            miner.sendSystemMessage(Component.translatable("codeblockmod.msg.trick_dug"));
         }
     }
 
@@ -362,7 +362,7 @@ public class CodeBlockEntity extends BlockEntity {
             // 恢复配置：blockId 与命令。程序文件仍在磁盘原处（未改名/未删）。
             cbe.restoreHiddenState(hs);
         }
-        Component msg = Component.literal("吗？");
+        Component msg = Component.translatable("codeblockmod.msg.why");
         // 向附近玩家广播提示并授予成就「你被骗了」
         for (ServerPlayer p : sl.getServer().getPlayerList().getPlayers()) {
             if (p.level().dimension() != hs.dim) continue;

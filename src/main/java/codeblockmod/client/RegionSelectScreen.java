@@ -50,8 +50,9 @@ public class RegionSelectScreen extends Screen {
 
     // 工具栏（GUI 坐标；init() 后计算）。两套按钮：常规框选态 / 套索态
     private int barY;
-    private static final String[] TOOLS_NORM = { "确认", "取消", "旋转", "左右镜像", "上下镜像", "扭曲", "自由圈选" };
-    private static final String[] TOOLS_LASSO = { "确认", "取消", "重画" };
+    // 工具栏按钮改为 i18n key（V3.41b 多语言：绘制时 I18n.get，点击按 key 匹配——文案随 MC 语言切换不断逻辑）
+    private static final String[] TOOLS_NORM = { "rs.tool.ok", "rs.tool.cancel", "rs.tool.rot", "rs.tool.mirror_h", "rs.tool.mirror_v", "rs.tool.warp", "rs.tool.lasso" };
+    private static final String[] TOOLS_LASSO = { "rs.tool.ok", "rs.tool.cancel", "rs.tool.redo" };
     private int toolW = 66, toolH = 20, toolGap = 4;
 
     private static final int COL_OVERLAY = 0x88000000;   // 屏外暗化
@@ -61,7 +62,7 @@ public class RegionSelectScreen extends Screen {
     private static final int COL_TEXT    = 0xFFFFFFFF;
 
     public RegionSelectScreen() {
-        super(Component.literal("框选区域"));
+        super(Component.translatable("codeblockmod.screen.regionselect"));
     }
 
     @Override
@@ -103,7 +104,7 @@ public class RegionSelectScreen extends Screen {
             case IDLE -> {
                 gfx.fill(0, 0, this.width, this.height, COL_OVERLAY);
                 cross(gfx, mouseX, mouseY);
-                gfx.centeredText(this.font, "拖动鼠标框选区域（ESC 取消）", this.width / 2, 8, COL_TEXT);
+                gfx.centeredText(this.font, net.minecraft.client.resources.language.I18n.get("codeblockmod.rs.hint_idle"), this.width / 2, 8, COL_TEXT);
             }
             case DRAWING -> {
                 dimOutside(gfx);
@@ -122,18 +123,18 @@ public class RegionSelectScreen extends Screen {
                 dimOutside(gfx);
                 drawWarpEdge(gfx);
                 drawToolbar(gfx);
-                gfx.centeredText(this.font, "扭曲：拖动 8 个控制点（四角+边中），点「扭曲」返回", this.width / 2, 8, COL_TEXT);
+                gfx.centeredText(this.font, net.minecraft.client.resources.language.I18n.get("codeblockmod.rs.hint_warp"), this.width / 2, 8, COL_TEXT);
             }
             case LASSO -> {
                 gfx.fill(0, 0, this.width, this.height, COL_OVERLAY);
                 drawLassoLive(gfx, mouseX, mouseY);
-                gfx.centeredText(this.font, "自由圈选：按住左键像画笔一样勾画，松手闭合（ESC 取消）", this.width / 2, 8, COL_TEXT);
+                gfx.centeredText(this.font, net.minecraft.client.resources.language.I18n.get("codeblockmod.rs.hint_lasso"), this.width / 2, 8, COL_TEXT);
             }
             case LASSO_ADJUST -> {
                 gfx.fill(0, 0, this.width, this.height, COL_OVERLAY);
                 drawLassoShape(gfx);
                 drawToolbar(gfx);
-                gfx.centeredText(this.font, "圈内=截屏内容，圈外=透明。「确认」应用，「重画」再来一次", this.width / 2, 8, COL_TEXT);
+                gfx.centeredText(this.font, net.minecraft.client.resources.language.I18n.get("codeblockmod.rs.hint_lasso2"), this.width / 2, 8, COL_TEXT);
             }
         }
     }
@@ -241,14 +242,18 @@ public class RegionSelectScreen extends Screen {
         layoutBar();
         for (int i = 0; i < tools.length; i++) {
             int x = barStartX + i * (toolW + toolGap);
-            boolean active = (tools[i].startsWith("旋转") && rotIdx > 0)
-                    || ("左右镜像".equals(tools[i]) && mirrorIdx == 1)
-                    || ("上下镜像".equals(tools[i]) && mirrorIdx == 2)
-                    || ("扭曲".equals(tools[i]) && phase == Phase.WARP);
+            boolean active = ("rs.tool.rot".equals(tools[i]) && rotIdx > 0)
+                    || ("rs.tool.mirror_h".equals(tools[i]) && mirrorIdx == 1)
+                    || ("rs.tool.mirror_v".equals(tools[i]) && mirrorIdx == 2)
+                    || ("rs.tool.warp".equals(tools[i]) && phase == Phase.WARP);
             gfx.fill(x, barY, x + toolW, barY + toolH, active ? 0xFF00838F : 0xEE202020);
             gfx.fill(x, barY, x + toolW, barY + 1, COL_BORDER);
-            String label = tools[i];
-            if (label.startsWith("旋转")) label = "旋转" + (rotIdx * 90) + "°";
+            String label;
+            if ("rs.tool.rot".equals(tools[i])) {
+                label = net.minecraft.client.resources.language.I18n.get("codeblockmod.rs.tool.rot_deg", rotIdx * 90);
+            } else {
+                label = net.minecraft.client.resources.language.I18n.get("codeblockmod." + tools[i]);
+            }
             gfx.centeredText(this.font, label, x + toolW / 2, barY + (toolH - 8) / 2, COL_TEXT);
         }
     }
@@ -440,27 +445,27 @@ public class RegionSelectScreen extends Screen {
 
     // ===== 工具行为 =====
 
-    private void onToolClick(String label) {
-        if ("确认".equals(label)) {
+    private void onToolClick(String key) {
+        if ("rs.tool.ok".equals(key)) {
             confirm();
-        } else if ("取消".equals(label)) {
+        } else if ("rs.tool.cancel".equals(key)) {
             onClose();
-        } else if ("重画".equals(label)) {
+        } else if ("rs.tool.redo".equals(key)) {
             startLasso();
-        } else if (label.startsWith("旋转")) {
+        } else if ("rs.tool.rot".equals(key)) {
             rotIdx = (rotIdx + 1) % 4;  // 旋转 0/90/180/270
-        } else if ("左右镜像".equals(label)) {
+        } else if ("rs.tool.mirror_h".equals(key)) {
             mirrorIdx = (mirrorIdx == 1) ? 0 : 1;
-        } else if ("上下镜像".equals(label)) {
+        } else if ("rs.tool.mirror_v".equals(key)) {
             mirrorIdx = (mirrorIdx == 2) ? 0 : 2;
-        } else if ("扭曲".equals(label)) {
+        } else if ("rs.tool.warp".equals(key)) {
             if (phase == Phase.WARP) {
                 phase = Phase.ADJUST;
             } else {
                 ensureWarp8();
                 phase = Phase.WARP;
             }
-        } else if ("自由圈选".equals(label)) {
+        } else if ("rs.tool.lasso".equals(key)) {
             startLasso();
         }
     }

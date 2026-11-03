@@ -155,7 +155,7 @@
 <body>
 <div id="wrap">
   <div id="bar">
-    <strong>代码方块编辑器</strong>
+    <strong id="editorTitle">代码方块编辑器</strong>
     <button id="save">保存并应用</button>
     <button id="compile">编译</button>
     <button id="source">编辑源码</button>
@@ -169,7 +169,7 @@
     <span class="hint" id="info"></span>
   </div>
   <div id="renameBox" style="display:none; padding:6px 10px; background:#1b1b1b; border-bottom:1px solid #444; font-size:13px; color:#ddd;">
-    改名（代码文件将变为 CB_&lt;名字&gt;.java）：<input id="renameInput" style="background:#0d0d0d;color:#d4d4d4;border:1px solid #444;border-radius:4px;padding:3px 8px;width:160px;" /> <button id="renameBtn">改名</button> <span id="renameMsg"></span>
+    <span id="renameLabel">改名（代码文件将变为 CB_&lt;名字&gt;.java）：</span><input id="renameInput" style="background:#0d0d0d;color:#d4d4d4;border:1px solid #444;border-radius:4px;padding:3px 8px;width:160px;" /> <button id="renameBtn">改名</button> <span id="renameMsg"></span>
   </div>
   <div id="blockly"></div>
   <div id="status">就绪</div> <span style="font-size:10px;color:#888;float:right">V3.3</span>
@@ -230,7 +230,28 @@ var I18N = (function () {
       "block.picture.tooltip": "在小窗口显示自定义图片。图片放存档 res/pictures/ 目录（填文件名如 logo.png），也可填绝对路径。窗口尺寸自动跟随图片分辨率；找不到图片时窗口置空并打日志。",
       "block.video.tooltip": "在小窗口播放自定义视频（mp4/H.264，无声音）。视频放存档 res/videos/ 目录（填文件名如 intro.mp4），也可填绝对路径。窗口尺寸自动跟随视频分辨率；开=循环播放，关=播完定格最后一帧。",
       "blk.detect": "检测全部界面", "blk.picture": "显示图片 编号%1 文件%2", "blk.video": "播放视频 编号%1 文件%2 循环%3",
-      "taskbar.group": "任务栏分组" // 复用中文
+      "taskbar.group": "任务栏分组",
+      "ui.title": "代码方块编辑器",
+      "cat.io": "[I/O] 输入/输出", "cat.exec": "[Exec] 执行/判断命令", "cat.var": "[Var] 变量",
+      "cat.str": "[Str] 字符串", "cat.logic": "[Logic] 逻辑/位运算", "cat.loop": "[Loop] 循环/控制流",
+      "cat.math": "[Math] 数学", "cat.state": "[State] 状态/计时", "cat.arr1": "[Array1] 字符串数组",
+      "cat.arr2": "[Array2] 二维数组(表格)", "cat.player": "[Player] 玩家", "cat.func": "[Func] 自定义过程",
+      "cat.lib": "[Lib] 导入库 (~100个)", "cat.chat": "[Chat] 控制台/聊天", "cat.cmd": "[CMD] 命令积木",
+      "cat.audio": "[Audio] 音频", "cat.win": "[Win] 小窗口配置",
+      "msg.loaded": "已载入现有程序", "msg.loadfail": "积木文件损坏，已清空工作区：",
+      "msg.noid.save": "缺少方块 ID，无法保存", "msg.noid.compile": "缺少方块 ID，无法编译",
+      "msg.saving": "正在保存…", "msg.saving.imports": "（含 ", "msg.saving.imports2": " 条 import）",
+      "msg.saved.compile": "已保存，正在编译…", "msg.ok": "✓ 已保存并编译成功！",
+      "msg.compilefail": "✗ 已保存但编译失败（见下方控制台）", "msg.savefail": "保存失败：",
+      "msg.compiling": "正在编译…", "msg.compile.reqfail": "编译请求失败：",
+      "msg.src.saving": "正在保存源码…", "msg.src.saved": "源码已保存", "msg.src.fail": "源码保存失败：",
+      "msg.ready": "就绪（id=", "msg.ready.end": "）", "msg.color.ok": "已选颜色 #",
+      "msg.rename.label": "改名（代码文件将变为 CB_<名字>.java）：", "msg.rename.btn": "改名",
+      "msg.rename.empty": "名字不能为空", "msg.rename.bad": "只能用字母/数字/下划线/中文", "msg.rename.fail": "改名失败",
+      "ctx.undo": "撤销", "ctx.redo": "重做", "ctx.clean": "整理积木", "ctx.colb": "折叠此积木", "ctx.expb": "展开此积木",
+      "ctx.cola": "全部折叠", "ctx.expa": "全部展开", "ctx.delb": "删除积木", "ctx.delx": "删除 %1 个积木",
+      "ctx.dup": "复制积木", "ctx.help": "帮助", "ctx.en": "启用积木", "ctx.dis": "禁用积木",
+      "ctx.addc": "添加注释", "ctx.remc": "删除注释", "ctx.inline": "行内输入", "ctx.external": "外部输入"
     },
     en: {
       "ui.save": "Save & Apply", "ui.compile": "Compile", "ui.source": "Edit Source", "ui.clear": "Clear",
@@ -253,26 +274,79 @@ var I18N = (function () {
       "block.picture.tooltip": "Show a custom picture in this mini window. Put pictures in res/pictures/ of the world save (filename like logo.png), or use an absolute path. Window resizes to the picture automatically; missing file = blank window + log.",
       "block.video.tooltip": "Play a custom video in this mini window (mp4/H.264, silent). Put videos in res/videos/ of the world save (filename like intro.mp4), or use an absolute path. Window resizes to the video automatically; ON=loop, OFF=freeze on last frame.",
       "blk.detect": "Detect all screens", "blk.picture": "show picture id%1 file%2", "blk.video": "play video id%1 file%2 loop%3",
-      "taskbar.group": "Taskbar group"
+      "taskbar.group": "Taskbar group",
+      "ui.title": "Code Block Editor",
+      "cat.io": "[I/O] Inputs & Outputs", "cat.exec": "[Exec] Commands & Checks", "cat.var": "[Var] Variables",
+      "cat.str": "[Str] Strings", "cat.logic": "[Logic] Logic & Bitwise", "cat.loop": "[Loop] Loops & Flow",
+      "cat.math": "[Math] Math", "cat.state": "[State] State & Timer", "cat.arr1": "[Array1] Arrays",
+      "cat.arr2": "[Array2] 2D Arrays (tables)", "cat.player": "[Player] Player", "cat.func": "[Func] Procedures",
+      "cat.lib": "[Lib] Imports (~100)", "cat.chat": "[Chat] Console & Chat", "cat.cmd": "[CMD] Command Blocks",
+      "cat.audio": "[Audio] Audio", "cat.win": "[Win] Mini Windows",
+      "msg.loaded": "Existing program loaded", "msg.loadfail": "Corrupted block file, workspace cleared: ",
+      "msg.noid.save": "Missing block ID, cannot save", "msg.noid.compile": "Missing block ID, cannot compile",
+      "msg.saving": "Saving…", "msg.saving.imports": " (", "msg.saving.imports2": " imports)",
+      "msg.saved.compile": "Saved, compiling…", "msg.ok": "✓ Saved & compiled OK!",
+      "msg.compilefail": "✗ Saved but compile failed (see console)", "msg.savefail": "Save failed: ",
+      "msg.compiling": "Compiling…", "msg.compile.reqfail": "Compile request failed: ",
+      "msg.src.saving": "Saving source…", "msg.src.saved": "Source saved", "msg.src.fail": "Source save failed: ",
+      "msg.ready": "Ready (id=", "msg.ready.end": ")", "msg.color.ok": "Picked color #",
+      "msg.rename.label": "Rename (file becomes CB_<name>.java): ", "msg.rename.btn": "Rename",
+      "msg.rename.empty": "Name cannot be empty", "msg.rename.bad": "Letters/digits/underscore/CJK only", "msg.rename.fail": "Rename failed",
+      "ctx.undo": "Undo", "ctx.redo": "Redo", "ctx.clean": "Clean up blocks", "ctx.colb": "Collapse block", "ctx.expb": "Expand block",
+      "ctx.cola": "Collapse all", "ctx.expa": "Expand all", "ctx.delb": "Delete block", "ctx.delx": "Delete %1 blocks",
+      "ctx.dup": "Duplicate", "ctx.help": "Help", "ctx.en": "Enable block", "ctx.dis": "Disable block",
+      "ctx.addc": "Add comment", "ctx.remc": "Remove comment", "ctx.inline": "Inline inputs", "ctx.external": "External inputs"
     }
   };
   // ru/ko/ar/fr：词条与 en 同键，译文分批补齐（未翻译键回落 en→zh）——避免一次性人工翻译巨额 tooltip（含数百积木）失真
   dicts.ru = {}; dicts.ko = {}; dicts.ar = {}; dicts.fr = {};
   var ru = { "ui.save": "Сохранить", "ui.compile": "Компилировать", "ui.source": "Исходник", "ui.clear": "Очистить",
     "ui.detectScreen": "🔍 Обнаружить все экраны", "ui.regionSelect": "🔲 Выделить область",
-    "ui.consoleTitle": "Консоль", "ui.close": "Закрыть", "ui.status.ready": "Готово",
+    "ui.consoleTitle": "Консоль", "ui.close": "Закрыть", "ui.status.ready": "Готово", "ui.title": "Редактор кода",
+    "cat.io": "[I/O] Вход/Выход", "cat.exec": "[Exec] Команды/Проверки", "cat.var": "[Var] Переменные",
+    "cat.str": "[Str] Строки", "cat.logic": "[Logic] Логика/Биты", "cat.loop": "[Loop] Циклы",
+    "cat.math": "[Math] Математика", "cat.state": "[State] Состояние/Таймер", "cat.arr1": "[Array1] Массивы",
+    "cat.arr2": "[Array2] 2D массивы", "cat.player": "[Player] Игрок", "cat.func": "[Func] Процедуры",
+    "cat.lib": "[Lib] Импорт (~100)", "cat.chat": "[Chat] Консоль/Чат", "cat.cmd": "[CMD] Команды",
+    "cat.audio": "[Audio] Аудио", "cat.win": "[Win] Мини-окна",
+    "msg.ok": "✓ Сохранено и скомпилировано!", "msg.compiling": "Компиляция…", "msg.saving": "Сохранение…",
+    "msg.rename.btn": "Переименовать",
     "blk.picture": "показать картинку id%1 файл%2", "blk.video": "воспроизвести видео id%1 файл%2 цикл%3" };
   var ko = { "ui.save": "저장 후 적용", "ui.compile": "컴파일", "ui.source": "소스 편집", "ui.clear": "비우기",
     "ui.detectScreen": "🔍 모든 화면 감지", "ui.regionSelect": "🔲 영역 선택",
-    "ui.consoleTitle": "콘솔", "ui.close": "닫기", "ui.status.ready": "준비",
+    "ui.consoleTitle": "콘솔", "ui.close": "닫기", "ui.status.ready": "준비", "ui.title": "코드 블록 편집기",
+    "cat.io": "[I/O] 입출력", "cat.exec": "[Exec] 명령/판단", "cat.var": "[Var] 변수",
+    "cat.str": "[Str] 문자열", "cat.logic": "[Logic] 논리/비트", "cat.loop": "[Loop] 반복",
+    "cat.math": "[Math] 수학", "cat.state": "[State] 상태/타이머", "cat.arr1": "[Array1] 배열",
+    "cat.arr2": "[Array2] 2차원 배열", "cat.player": "[Player] 플레이어", "cat.func": "[Func] 절차",
+    "cat.lib": "[Lib] 임포트 (~100)", "cat.chat": "[Chat] 콘솔/채팅", "cat.cmd": "[CMD] 명령 블록",
+    "cat.audio": "[Audio] 오디오", "cat.win": "[Win] 미니 창",
+    "msg.ok": "✓ 저장 및 컴파일 성공!", "msg.compiling": "컴파일 중…", "msg.saving": "저장 중…",
+    "msg.rename.btn": "이름 변경",
     "blk.picture": "그림 표시 id%1 파일%2", "blk.video": "영상 재생 id%1 파일%2 반복%3" };
   var ar = { "ui.save": "حفظ وتطبيق", "ui.compile": "ترجمة", "ui.source": "تحرير المصدر", "ui.clear": "تفريغ",
     "ui.detectScreen": "🔍 كشف كل الواجهات", "ui.regionSelect": "🔲 تحديد منطقة",
-    "ui.consoleTitle": "وحدة التحكم", "ui.close": "إغلاق", "ui.status.ready": "جاهز",
+    "ui.consoleTitle": "وحدة التحكم", "ui.close": "إغلاق", "ui.status.ready": "جاهز", "ui.title": "محرر كتلة الشيفرة",
+    "cat.io": "[I/O] إدخال/إخراج", "cat.exec": "[Exec] أوامر/تحقق", "cat.var": "[Var] متغيرات",
+    "cat.str": "[Str] نصوص", "cat.logic": "[Logic] منطق/بت", "cat.loop": "[Loop] حلقات",
+    "cat.math": "[Math] رياضيات", "cat.state": "[State] حالة/مؤقت", "cat.arr1": "[Array1] مصفوفات",
+    "cat.arr2": "[Array2] مصفوفات 2D", "cat.player": "[Player] اللاعب", "cat.func": "[Func] إجراءات",
+    "cat.lib": "[Lib] استيراد (~100)", "cat.chat": "[Chat] تحكم/دردشة", "cat.cmd": "[CMD] كتل أوامر",
+    "cat.audio": "[Audio] صوت", "cat.win": "[Win] نوافذ صغيرة",
+    "msg.ok": "✓ تم الحفظ والترجمة!", "msg.compiling": "جارٍ الترجمة…", "msg.saving": "جارٍ الحفظ…",
+    "msg.rename.btn": "إعادة تسمية",
     "blk.picture": "إظهار صورة id%1 ملف%2", "blk.video": "تشغيل فيديو id%1 ملف%2 تكرار%3" };
   var fr = { "ui.save": "Enregistrer", "ui.compile": "Compiler", "ui.source": "Modifier la source", "ui.clear": "Vider",
     "ui.detectScreen": "🔍 Détecter tous les écrans", "ui.regionSelect": "🔲 Sélectionner une zone",
-    "ui.consoleTitle": "Console", "ui.close": "Fermer", "ui.status.ready": "Prêt",
+    "ui.consoleTitle": "Console", "ui.close": "Fermer", "ui.status.ready": "Prêt", "ui.title": "Éditeur de blocs de code",
+    "cat.io": "[I/O] Entrées/Sorties", "cat.exec": "[Exec] Commandes/Tests", "cat.var": "[Var] Variables",
+    "cat.str": "[Str] Chaînes", "cat.logic": "[Logic] Logique/Bits", "cat.loop": "[Loop] Boucles",
+    "cat.math": "[Math] Maths", "cat.state": "[State] État/Minuteur", "cat.arr1": "[Array1] Tableaux",
+    "cat.arr2": "[Array2] Tableaux 2D", "cat.player": "[Player] Joueur", "cat.func": "[Func] Procédures",
+    "cat.lib": "[Lib] Imports (~100)", "cat.chat": "[Chat] Console/Chat", "cat.cmd": "[CMD] Blocs de commande",
+    "cat.audio": "[Audio] Audio", "cat.win": "[Win] Mini-fenêtres",
+    "msg.ok": "✓ Enregistré et compilé !", "msg.compiling": "Compilation…", "msg.saving": "Enregistrement…",
+    "msg.rename.btn": "Renommer",
     "blk.picture": "afficher image id%1 fichier%2", "blk.video": "lire vidéo id%1 fichier%2 boucle%3" };
   for (var k in ru) dicts.ru[k] = ru[k];
   for (var k2 in ko) dicts.ko[k2] = ko[k2];
@@ -307,7 +381,8 @@ var I18N = (function () {
       // 静态 UI 文案绑定
       var map = { "save": "ui.save", "compile": "ui.compile", "source": "ui.source", "clear": "ui.clear",
         "openBrowser": "ui.openBrowser", "openJava": "ui.openJava", "openFolder": "ui.openFolder",
-        "detectScreen": "ui.detectScreen", "regionSelect": "ui.regionSelect", "consoleClose": "ui.close" };
+        "detectScreen": "ui.detectScreen", "regionSelect": "ui.regionSelect", "consoleClose": "ui.close",
+        "editorTitle": "ui.title", "renameLabel": "msg.rename.label", "renameBtn": "msg.rename.btn" };
       for (var id in map) {
         var el = document.getElementById(id);
         if (el) el.textContent = t(map[id]);
@@ -630,16 +705,120 @@ var CMD_BLOCKS = [
 
 // ===== 自定义积木（JSON 定义）=====
 
-// V3.41：多语言消息注入——Blockly 的 %{msg} 机制可从 Blockly.Msg 取词条；
-// 这里在 defineBlocks 前把当前语言词条写入 Blockly.Msg（KEY 为约定前缀），积木 JSON 用 %{I18N_*} 引用。
+// V3.41b：多语言消息注入——按当前语言写入 Blockly.Msg（积木 message/tooltip 的 %{} 与内置右键菜单 displayText
+// 都从 Blockly.Msg 读，写一次即可全局生效）。消息变量另存供积木数组直接引用（dropdown options 不支持 %{}）。
 (function () {
-  Blockly.Msg["I18N_BLK_PICTURE"] = I18N.t("blk.picture");
-  Blockly.Msg["I18N_BLK_VIDEO"] = I18N.t("blk.video");
-  Blockly.Msg["I18N_TT_PICTURE"] = I18N.t("block.picture.tooltip");
-  Blockly.Msg["I18N_TT_VIDEO"] = I18N.t("block.video.tooltip");
-  Blockly.Msg["I18N_ON"] = I18N.get() === "zh" ? "开（循环）" : I18N.get() === "en" ? "ON (loop)" : "ON";
-  Blockly.Msg["I18N_OFF"] = I18N.get() === "zh" ? "关（播完定格）" : I18N.get() === "en" ? "OFF (freeze)" : "OFF";
+  var M = Blockly.Msg;
+  M["I18N_BLK_PICTURE"] = I18N.t("blk.picture");
+  M["I18N_BLK_VIDEO"] = I18N.t("blk.video");
+  M["I18N_TT_PICTURE"] = I18N.t("block.picture.tooltip");
+  M["I18N_TT_VIDEO"] = I18N.t("block.video.tooltip");
+  // 内置右键菜单（V3.37 汉化升级为多语言；displayText 运行时读 Msg，切语言后随页面刷新生效）
+  M["UNDO"] = I18N.t("ctx.undo");
+  M["REDO"] = I18N.t("ctx.redo");
+  M["CLEAN_UP"] = I18N.t("ctx.clean");
+  M["COLLAPSE_BLOCK"] = I18N.t("ctx.colb");
+  M["EXPAND_BLOCK"] = I18N.t("ctx.expb");
+  M["COLLAPSE_ALL"] = I18N.t("ctx.cola");
+  M["EXPAND_ALL"] = I18N.t("ctx.expa");
+  M["DELETE_BLOCK"] = I18N.t("ctx.delb");
+  M["DELETE_X_BLOCKS"] = I18N.t("ctx.delx");
+  M["DUPLICATE_BLOCK"] = I18N.t("ctx.dup");
+  M["HELP"] = I18N.t("ctx.help");
+  M["ENABLE_BLOCK"] = I18N.t("ctx.en");
+  M["DISABLE_BLOCK"] = I18N.t("ctx.dis");
+  M["ADD_COMMENT"] = I18N.t("ctx.addc");
+  M["REMOVE_COMMENT"] = I18N.t("ctx.remc");
+  M["INLINE_INPUTS"] = I18N.t("ctx.inline");
+  M["EXTERNAL_INPUTS"] = I18N.t("ctx.external");
 })();
+
+// V3.39 Extensions（⚠️曾被外部改动覆盖丢失，2026-11-03 恢复——积木 JSON 的 extensions 引用若悬空，
+// 创建积木抛 InvalidExtensionError，整个"窗口配置"分类积木会叠在 (0,0)）：
+// Blockly 自定义积木的 JS 逻辑（显隐/菜单/事件）必须走 Extensions.register，JSON 定义里的函数字段会被静默忽略。
+Blockly.Extensions.register("cb_color_custom_swatch", function () {
+  var self = this;
+  var hexField = self.getField("CUSTOM_HEX");
+  var swatch = self.getField("COLOR_SWATCH");
+  function updateSwatch() {
+    if (!swatch) return;
+    var hex = (self.getFieldValue("CUSTOM_HEX") || "FF55AA").trim().toUpperCase().replace(/^#/, "");
+    if (hex.length === 8) hex = hex.slice(2);
+    if (!/^[0-9A-F]{6}$/.test(hex)) hex = "FF55AA";
+    var uri = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='18'%20height='18'%3E%3Crect%20width='18'%20height='18'%20fill='%23" + hex + "'%20stroke='%23000'/%3E%3C/svg%3E";
+    swatch.setValue(uri);
+  }
+  function syncVisibility() {
+    var isCustom = (self.getFieldValue("COLOR") || "0xFFFFFFFF") === "CUSTOM";
+    if (hexField && hexField.setVisible) hexField.setVisible(isCustom);
+    if (swatch && swatch.setVisible) swatch.setVisible(isCustom);
+    if (isCustom) updateSwatch();
+  }
+  syncVisibility();
+  var colorField = self.getField("COLOR");
+  if (colorField) {
+    colorField.onChange = function () { syncVisibility(); };
+  }
+  if (hexField) {
+    hexField.onChange = function () {
+      if ((self.getFieldValue("COLOR") || "") === "CUSTOM") updateSwatch();
+    };
+  }
+  if (swatch && swatch.setOnClickHandler) {
+    swatch.setOnClickHandler(function () {
+      if (typeof openColorPickerForBlock === "function") openColorPickerForBlock(self);
+    });
+  }
+});
+
+// 黑屏积木：选「主窗口」时隐藏窗口编号输入框，选「小窗口」才显示
+Blockly.Extensions.register("cb_suppress_id_visibility", function () {
+  var self = this;
+  var idField = self.getInput("ID");
+  function syncVisibility() {
+    var isWin = (self.getFieldValue("TARGET") || "MAIN") === "WIN";
+    if (idField && idField.setVisible) idField.setVisible(isWin);
+  }
+  syncVisibility();
+  var targetField = self.getField("TARGET");
+  if (targetField) targetField.onChange = function () { syncVisibility(); };
+});
+
+// 区域效果积木：旋转选「手动角度」时才显示度数输入框
+Blockly.Extensions.register("cb_region_deg_visibility", function () {
+  var self = this;
+  var degField = self.getInput("DEG");
+  function syncVisibility() {
+    var isManual = (self.getFieldValue("ROT") || "0") === "MANUAL";
+    if (degField && degField.setVisible) degField.setVisible(isManual);
+  }
+  syncVisibility();
+  var rotField = self.getField("ROT");
+  if (rotField) rotField.onChange = function () { syncVisibility(); };
+});
+
+// 任务栏分组积木：右键专属菜单（从文件选择图标 / 清空图标）
+Blockly.Extensions.register("cb_taskbar_icon_menu", function () {
+  var self = this;
+  this.customContextMenu = function (options) {
+    options.push({
+      text: I18N.t("menu.pickIcon"),
+      enabled: true,
+      callback: function () {
+        showIconPicker(function (name) {
+          self.setFieldValue(name, "ICON");
+        });
+      }
+    });
+    options.push({
+      text: I18N.t("menu.clearIcon"),
+      enabled: true,
+      callback: function () {
+        self.setFieldValue("", "ICON");
+      }
+    });
+  };
+});
 
 Blockly.common.defineBlocksWithJsonArray([
   // ========== 输入/输出（扩充版）==========
@@ -2032,7 +2211,7 @@ Blockly.common.defineBlocksWithJsonArray([
     "args0": [
       { "type": "input_value", "name": "ID", "check": null },
       { "type": "field_input", "name": "FILE", "text": "intro.mp4" },
-      { "type": "field_dropdown", "name": "LOOP", "options": [["%{I18N_ON}", "TRUE"], ["%{I18N_OFF}", "FALSE"]] }
+      { "type": "field_dropdown", "name": "LOOP", "options": [[I18N.get() === "en" ? "ON (loop)" : I18N.get() === "zh" ? "开（循环）" : "ON", "TRUE"], [I18N.get() === "en" ? "OFF (freeze)" : I18N.get() === "zh" ? "关（播完定格）" : "OFF", "FALSE"]] }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
     "tooltip": "%{I18N_TT_VIDEO}"
@@ -3272,7 +3451,27 @@ var toolbox = {
 
 // ===== 初始化工作区 =====
 var ws = Blockly.inject("blockly", {
-  toolbox: toolbox,
+  toolbox: (function localizeToolbox(node) {
+    // V3.41b 工具箱分类名多语言：递归替换 category.name（"cat.*" 词条，缺失回落 en→zh）
+    if (node && typeof node === "object") {
+      if (node.kind === "category" && typeof node.name === "string") {
+        var map = {
+          "[I/O] 输入/输出": "cat.io", "[Exec] 执行/判断命令": "cat.exec", "[Var] 变量": "cat.var",
+          "[Str] 字符串": "cat.str", "[Logic] 逻辑/位运算": "cat.logic", "[Loop] 循环/控制流": "cat.loop",
+          "[Math] 数学": "cat.math", "[State] 状态/计时": "cat.state", "[Array1] 字符串数组": "cat.arr1",
+          "[Array2] 二维数组(表格)": "cat.arr2", "[Player] 玩家": "cat.player", "[Func] 自定义过程": "cat.func",
+          "[Lib] 导入库 (~100个)": "cat.lib", "[Chat] 控制台/聊天": "cat.chat", "[CMD] 命令积木": "cat.cmd",
+          "[Audio] 音频": "cat.audio", "[Win] 小窗口配置": "cat.win"
+        };
+        var key = map[node.name];
+        if (key) node.name = I18N.t(key);
+      }
+      if (node.contents) {
+        for (var i = 0; i < node.contents.length; i++) localizeToolbox(node.contents[i]);
+      }
+    }
+    return node;
+  })(toolbox),
   grid: { spacing: 20, length: 3, colour: "#ccc", length: 3 },
   zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 2, minScale: 0.5 },
   scrollbars: true,
@@ -3436,11 +3635,11 @@ function loadExisting() {
           }
         }
         Blockly.Xml.domToWorkspace(dom, ws);
-        setStatus("已载入现有程序");
+        setStatus(t("msg.loaded"));
         return;
       } catch (e) {
         // 已保存的积木文件损坏：提示错误并保留空白工作区，绝不再自动塞示例块
-        setStatus("积木文件损坏，已清空工作区：" + e.message, true);
+        setStatus(t("msg.loadfail") + e.message, true);
         return;
       }
     }
@@ -3470,7 +3669,7 @@ function openColorPickerForBlock(block) {
       var uri = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='18'%20height='18'%3E%3Crect%20width='18'%20height='18'%20fill='%23" + v + "'%20stroke='%23000'/%3E%3C/svg%3E";
       swatch.setValue(uri);
     }
-    if (typeof setStatus === "function") setStatus("已选颜色 #" + v);
+      if (typeof setStatus === "function") setStatus(t("msg.color.ok") + v);
   };
   // 调起原生取色对话框（Chromium 用 showPicker；兜底 click）
   try { if (picker.showPicker) { picker.showPicker(); return; } } catch (e) {}
@@ -3479,7 +3678,7 @@ function openColorPickerForBlock(block) {
 
 function save() {
   var id = currentId();
-  if (!id) { setStatus("缺少方块 ID，无法保存", true); return; }
+  if (!id) { setStatus(t("msg.noid.save"), true); return; }
   var code = javaGenerator.workspaceToCode(ws);
   var imports = collectImports();
   var importLines = imports.map(function (l) { return "import " + l + ";"; }).join("\n");
@@ -3507,7 +3706,7 @@ function save() {
 
   var xml = "";
   try { xml = Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(ws)); } catch (e) { xml = ""; }
-  setStatus("正在保存…" + (imports.length ? "（含 " + imports.length + " 条 import）" : ""));
+  setStatus(t("msg.saving") + (imports.length ? t("msg.saving.imports") + imports.length + t("msg.saving.imports2") : ""));
   fetch("/save", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -3515,107 +3714,24 @@ function save() {
   }).then(function (r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     // 保存成功后自动编译（照抄「编译」按钮逻辑：id 走 query param）
-    setStatus("已保存，正在编译…");
+    setStatus(t("msg.saved.compile"));
     return fetch("/compile?id=" + encodeURIComponent(id), { method: "POST" });
   }).then(function (r) {
     return r.json();
   }).then(function (j) {
     if (j.ok) {
-      setStatus("✓ 已保存并编译成功！");
+      setStatus(t("msg.ok"));
       showConsole(j.output, false);
     } else {
-      setStatus("✗ 已保存但编译失败（见下方控制台）", true);
+      setStatus(t("msg.compilefail"), true);
       showConsole(j.output, true);
     }
     fetch("/close").catch(function () {});
   }).catch(function (e) {
-    setStatus("保存失败：" + e.message, true);
-  });
-}
-
-// 从生成的代码中抽取自定义过程定义 → 类级方法；其余语句留在 onTick 体内
-function extractProcedures(code) {
-  var methods = "";
-  var noParamProcs = []; // 无参数过程名列表，用于后处理调用
-  var lines = code.split("\n");
-  var out = [];
-  var i = 0;
-  while (i < lines.length) {
-    // trim() 消除嵌套块内的缩进，使 PROC_DEF_START 标记在 if/while 内也能被识别
-    // \w 在 JS 中不含中文；过程名/参数名经 sanitizeIdent 可保留中文（\u4e00-\u9fff）
-    var trimmed = lines[i].trim();
-    var m = trimmed.match(/^\/\/ PROC_DEF_START ([\w\u4e00-\u9fff]+)(?: ([\w\u4e00-\u9fff]+|NONE))?$/);
-    if (m) {
-      var name = m[1], param = m[2];
-      i++;
-      var bodyLines = [];
-      while (i < lines.length && !lines[i].trim().match(/^\/\/ PROC_DEF_END$/)) {
-        bodyLines.push(lines[i]);
-        i++;
-      }
-      i++; // 跳过 PROC_DEF_END
-      if (param && param !== "NONE") {
-        methods += "    void " + name + "(int " + param + ") {\n" + bodyLines.join("\n") + "\n    }\n";
-      } else {
-        methods += "    void " + name + "() {\n" + bodyLines.join("\n") + "\n    }\n";
-        noParamProcs.push(name);
-      }
-      continue;
-    }
-    out.push(lines[i]);
-    i++;
-  }
-  var calls = out.join("\n");
-  // 后处理：把无参数过程的调用 name((int)(xxx)); 改为 name();
-  noParamProcs.forEach(function (name) {
-    var re = new RegExp("(\\s*)" + escapeRegex(name) + "\\(\\(int\\).*?\\);", "g");
-    calls = calls.replace(re, "$1" + name + "();");
-  });
-  return { methods: methods, calls: calls };
-}
-
-// ===== 编译 =====
-function compile() {
-  var id = currentId();
-  if (!id) { setStatus("缺少方块 ID，无法编译", true); return; }
-  setStatus("正在编译…");
-  fetch("/compile?id=" + encodeURIComponent(id), { method: "POST" }).then(function (r) {
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    try { return r.json(); } catch (e) { return { ok: false, output: "响应解析失败" }; }
-  }).then(function (j) {
-    showConsole(j.output || (j.ok ? "编译成功 ✓" : "编译失败"), !j.ok);
-    setStatus(j.ok ? "编译成功 ✓" : "编译失败，见下方控制台", !j.ok);
+  setStatus(t("msg.savefail") + e.message, true);
   }).catch(function (e) {
-    showConsole("请求失败：" + e.message, true);
-    setStatus("编译请求失败：" + e.message, true);
+    setStatus(t("msg.savefail") + e.message, true);
   });
-}
-
-// ===== 编辑源码功能 =====
-document.getElementById("source").onclick = function () {
-  var id = currentId();
-  if (!id) return;
-  var code = javaGenerator.workspaceToCode(ws);
-  var imports = collectImports();
-  var importLines = imports.map(function (l) { return "import " + l + ";"; }).join("\n");
-  var proc = extractProcedures(code);
-  var varNames = collectVarNames();
-  var varFields = varNames.map(function (n) { return "    private int " + n + ";"; }).join("\n");
-  var fullCode = "import codeblockmod.api.CodeBlockProgram;\n" +
-    "import codeblockmod.api.CodeContext;\n" +
-    (importLines ? importLines + "\n" : "") +
-    "public class CB_" + id + " implements CodeBlockProgram {\n" +
-    "    private CodeContext ctx;\n" +
-    "    private long tick;\n" +
-    (varFields ? varFields + "\n" : "") +
-    proc.methods +
-    "    public void onTick(CodeContext ctx, long tick) {\n" +
-    "        this.ctx = ctx;\n" +
-    "        this.tick = tick;\n" +
-    proc.calls +
-    "    }\n}\n";
-  document.getElementById("sourceText").value = fullCode;
-  document.getElementById("sourceOverlay").style.display = "flex";
 };
 
 document.getElementById("sourceClose").onclick = function () {
@@ -3628,18 +3744,18 @@ document.getElementById("sourceSave").onclick = function () {
   var code = document.getElementById("sourceText").value;
   var xml = "";
   try { xml = Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(ws)); } catch (e) { xml = ""; }
-  setStatus("正在保存源码…");
+  setStatus(t("msg.src.saving"));
   fetch("/save", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id: id, ext: "java", code: code, xml: xml })
   }).then(function (r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
-    setStatus("源码已保存");
+    setStatus(t("msg.src.saved"));
     document.getElementById("sourceOverlay").style.display = "none";
     fetch("/close").catch(function () {});
   }).catch(function (e) {
-    setStatus("源码保存失败：" + e.message, true);
+    setStatus(t("msg.src.fail") + e.message, true);
   });
 };
 
@@ -3686,16 +3802,16 @@ document.getElementById("openJava").onclick = function () {
     fetch("/api/screenInfo").then(function (r) { return r.text(); }).then(function (t) {
       showConsole(t, false);
     }).catch(function (e) {
-      showConsole("检测请求失败（MC 未运行或 LocalServer 不可达）: " + e, true);
+      showConsole(t("detect.fail") + e, true);
     });
   };
   document.getElementById("regionSelect").onclick = function () {
     // V3.35：交互式框选——MC 窗口置前，微信式拖框+控制点+工具栏；完成后自动回填积木参数
-    setStatus("请求框选…（请切换到游戏窗口操作）");
+    setStatus(t("rs.hint.start"));
     fetch("/regionSelect/start").then(function () {
       startRegionPoll(0);
     }).catch(function (e) {
-      setStatus("框选请求失败（MC 未启动或编辑器不在本机）: " + e, true);
+      setStatus(t("rs.hint.fail") + e, true);
     });
   };
   var regionPollIdle = 0;
@@ -3707,23 +3823,23 @@ document.getElementById("openJava").onclick = function () {
     fetch("/regionSelect/status").then(function (r) { return r.json(); }).then(function (j) {
       if (j.state === "selecting") {
         regionPollIdle = 0;
-        setStatus("框选中…（在 MC 里拖动选区）");
+        setStatus(t("rs.hint.selecting"));
         setTimeout(pollRegionStatus, 250);
         return;
       }
       if (j.state === "done") {
         applyRegionResult(j);
-        setStatus("框选完成并已回填: " + j.x + "," + j.y + " " + j.w + "x" + j.h
- + (j.warp ? "（含扭曲）" : ""));
-        showConsole("框选完成：X=" + j.x + " Y=" + j.y + " 宽=" + j.w + " 高=" + j.h
-          + " 旋转=" + (j.rot * 90) + "° 镜像=" + (j.mirror === 1 ? "左右" : j.mirror === 2 ? "上下" : "无")
-          + (j.warp ? "\n扭曲 8 控制点: " + j.warp : "")
-          + (j.lasso ? "\n套索点: " + j.lasso : "")
-          + "\n参数已回填到「复刻屏幕区域」相关积木（选中优先，否则第一个，没有则自动新建）。", false);
+        setStatus(t("rs.hint.done") + j.x + "," + j.y + " " + j.w + "x" + j.h
+ + (j.warp || j.lasso ? "★" : ""));
+        showConsole(t("rs.done.line1") + j.x + " Y=" + j.y + " 宽=" + j.w + " 高=" + j.h
+          + t("rs.done.rot") + (j.rot * 90) + "° " + t("rs.done.mirror") + (j.mirror === 1 ? t("rs.done.mirror.l") : j.mirror === 2 ? t("rs.done.mirror.v") : t("rs.done.mirror.none"))
+          + (j.warp ? t("rs.done.warp") + j.warp : "")
+          + (j.lasso ? t("rs.done.lasso") + j.lasso : "")
+          + t("rs.done.line2"), false);
         return;
       }
       if (j.state === "canceled") {
-        setStatus("框选已取消");
+        setStatus(t("rs.hint.canceled"));
         return;
       }
       // idle：start 可能尚未生效，等几轮
@@ -3731,7 +3847,7 @@ document.getElementById("openJava").onclick = function () {
       if (regionPollIdle < 10) {
         setTimeout(pollRegionStatus, 300);
       } else {
-        setStatus("框选未开始（MC 可能不在运行）", true);
+        setStatus(t("rs.hint.notstarted"), true);
       }
     }).catch(function () {
       setTimeout(pollRegionStatus, 600);
@@ -3845,11 +3961,11 @@ document.getElementById("renameBtn").onclick = function () {
   var oldId = currentId();
   var newName = document.getElementById("renameInput").value.trim();
   var msg = document.getElementById("renameMsg");
-  if (!newName) { msg.textContent = "名字不能为空"; return; }
-  if (!/^[\w一-龥]+$/.test(newName)) { msg.textContent = "只能用字母/数字/下划线/中文"; return; }
+  if (!newName) { msg.textContent = t("msg.rename.empty"); return; }
+  if (!/^[\w一-龥]+$/.test(newName)) { msg.textContent = t("msg.rename.bad"); return; }
   fetch("/rename?id=" + encodeURIComponent(oldId) + "&name=" + encodeURIComponent(newName))
     .then(function () { window.location.href = "/editor.html?id=" + encodeURIComponent(newName); })
-    .catch(function () { msg.textContent = "改名失败"; });
+    .catch(function () { msg.textContent = t("msg.rename.fail"); });
 };
 document.getElementById("consoleClose").onclick = function () {
   document.getElementById("console").style.display = "none";
@@ -3864,7 +3980,7 @@ document.getElementById("consoleClose").onclick = function () {
 })();
 
 loadExisting();
-setStatus("就绪（id=" + (currentId() || "?") + "）");
+  setStatus(t("msg.ready") + (currentId() || "?") + t("msg.ready.end"));
 </script>
 </body>
 </html>

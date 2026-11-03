@@ -31,7 +31,7 @@ public class RenameScreen extends Screen {
     private static final int PANEL_H = 190;
 
     public RenameScreen(String oldId, boolean paused) {
-        super(Component.literal("改名"));
+        super(Component.translatable("codeblockmod.screen.rename"));
         this.oldId = oldId == null ? "" : oldId;
         this.paused = paused;
     }
@@ -48,12 +48,12 @@ public class RenameScreen extends Screen {
         int inputH = 20;
         int ix = (width - inputW) / 2;
         int iy = py + 40;
-        nameInput = new EditBox(this.font, ix, iy, inputW, inputH, Component.literal("名字"));
+        nameInput = new EditBox(this.font, ix, iy, inputW, inputH, Component.translatable("codeblockmod.screen.rename"));
         nameInput.setMaxLength(32);
         nameInput.setValue(oldId);
         nameInput.setBordered(true);
         nameInput.setCanLoseFocus(false);
-        nameInput.setHint(Component.literal("输入新名字..."));
+        nameInput.setHint(Component.translatable("codeblockmod.msg.rename_hint"));
         addRenderableWidget(nameInput);
         nameInput.setFocused(true);
         setInitialFocus(nameInput);
