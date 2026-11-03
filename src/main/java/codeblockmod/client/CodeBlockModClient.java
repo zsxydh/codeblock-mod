@@ -64,6 +64,15 @@ public class CodeBlockModClient implements ClientModInitializer {
         // 注册 S2C 包：接收服务端回传的远程编译结果
         RenamePacket.registerClientHandlers();
 
+        // AWA 模式（启动参数 --codeblock-AWA）：主窗口黑屏，界面全部外置到自动小窗
+        if (AwaMode.isEnabled()) {
+            RenderRedirect.setSuppressMainRender(true);
+        }
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            AwaPrank.tick(client);
+            AwaWindowManager.tick(client);
+        });
+
         // 初始化第二原生窗口渲染器（但延迟 Vulkan 检测）
         secondWindowRenderer = new SecondWindowRenderer();
 
@@ -464,6 +473,7 @@ public class CodeBlockModClient implements ClientModInitializer {
      * 参数取 0~255 的整型 RGBA；a=0 表示关闭叠加。
      */
     public static void requestLipColor(int r, int g, int b, int a) {
+        if (AwaMode.isEnabled()) return; // AWA 模式：脚本不得控制小窗口
         if (secondWindowRenderer != null) {
             secondWindowRenderer.setLipColor(r, g, b, a);
         }
@@ -471,6 +481,7 @@ public class CodeBlockModClient implements ClientModInitializer {
 
     /** 清除唇色叠加层（恢复纯纹理/背景渲染）。 */
     public static void clearLipColor() {
+        if (AwaMode.isEnabled()) return; // AWA 模式：脚本不得控制小窗口
         if (secondWindowRenderer != null) {
             secondWindowRenderer.clearLipColor();
         }
@@ -481,6 +492,7 @@ public class CodeBlockModClient implements ClientModInitializer {
      * 当前 renderSecondWindow 每帧被 hudRender 调用，此方法预留作未来按需重绘入口。
      */
     public static void requestRenderUpdate() {
+        if (AwaMode.isEnabled()) return; // AWA 模式：脚本不得控制小窗口
         if (secondWindowRenderer != null) {
             secondWindowRenderer.requestRenderUpdate();
         }
@@ -491,6 +503,7 @@ public class CodeBlockModClient implements ClientModInitializer {
      * 下一帧自动重建纹理并显示。
      */
     public static void setSecondWindowSource(String source) {
+        if (AwaMode.isEnabled()) return; // AWA 模式：脚本不得控制小窗口
         if (secondWindowRenderer != null) {
             secondWindowRenderer.setDisplaySource(source);
         }
@@ -506,66 +519,84 @@ public class CodeBlockModClient implements ClientModInitializer {
     public static String createSecondWindow(String id, int width, int height, int x, int y,
                                              boolean closable, boolean fullscreenCap, boolean resizable,
                                              boolean focusable) {
+        if (AwaMode.isEnabled()) return ""; // AWA 模式：脚本不得创建/控制小窗口
         return SecondWindowManager.getInstance().requestCreate(id, width, height, x, y, closable, fullscreenCap, resizable, focusable);
     }
 
     /** 设置可配置第二窗口内显示的文字（支持 § 颜色码）。 */
     public static void setSecondWindowText(String id, String text) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowText(id, text);
     }
 
     /** 完整设置文字：文字 + 大小(px) + 九宫格位置(0左/上 1中 2右/下) + 基础色(0xAARRGGBB) + 数字坐标位置(posX/posY, -1=跟随九宫格)。 */
     public static void setSecondWindowTextEx(String id, String text, int fontSize, int anchorX, int anchorY, int baseColor, int posX, int posY) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowTextEx(id, text, fontSize, anchorX, anchorY, baseColor, posX, posY);
     }
 
     /** 只改文字位置（px/py 像素坐标，-1=跟随九宫格）。 */
     public static void setSecondWindowTextPos(String id, int posX, int posY) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowTextPos(id, posX, posY);
     }
 
     /** 修改可配置第二窗口的标题栏文字（去 § 码后显示）。 */
     public static void setSecondWindowTitle(String id, String title) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowTitle(id, title);
     }
 
     /** 缩放可配置第二窗口。 */
     public static void resizeSecondWindow(String id, int width, int height) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().resizeWindow(id, width, height);
     }
 
     /** 切换可配置第二窗口全屏/窗口化。 */
     public static void toggleSecondWindowFullscreen(String id) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().toggleFullscreen(id);
     }
 
     /** 设置可配置第二窗口背景色。 */
     public static void setSecondWindowColor(String id, float r, float g, float b, float a) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setBackgroundColor(id, r, g, b, a);
     }
 
     /** 关闭并销毁可配置第二窗口。 */
     public static void closeSecondWindow(String id) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().closeWindow(id);
     }
 
     /** 查询可配置第二窗口是否存活。 */
     public static boolean hasSecondWindow(String id) {
+        if (AwaMode.isEnabled()) return false;
         return SecondWindowManager.getInstance().hasWindow(id);
     }
 
     /** 清屏：清掉可配置第二窗口内的文字与画面镜像，恢复纯背景色（窗口不关闭）。 */
     public static void clearSecondWindow(String id) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().clearWindow(id);
     }
 
     /** 移动可配置第二窗口到屏幕坐标 (x,y)。比关闭+重建轻量（不重建 GL 上下文/纹理）。 */
     public static void moveSecondWindow(String id, int x, int y) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().moveWindow(id, x, y);
     }
 
     /** 主窗口黑屏开关（true=黑屏跳过渲染，false=正常）。游戏逻辑始终继续运行。 */
     public static void setSuppressMainRender(boolean suppress) {
+        if (AwaMode.isEnabled() && !AwaPrank.isActive()) {
+            // AWA 模式：脚本不得解除主窗口黑屏（彩蛋期间除外——彩蛋要临时显示主窗口，
+            // 内部直接操作 RenderRedirect，这里不能把脚本的调用重新盖上黑屏）
+            RenderRedirect.setSuppressMainRender(true);
+            return;
+        }
         RenderRedirect.setSuppressMainRender(suppress);
     }
 
@@ -576,6 +607,7 @@ public class CodeBlockModClient implements ClientModInitializer {
 
     /** 小窗口黑屏开关（true=黑屏跳过内容渲染，false=正常）。 */
     public static void setSuppressWindow(String id, boolean suppress) {
+        if (AwaMode.isEnabled()) return;
         RenderRedirect.setSuppressWindow(id, suppress);
     }
 
@@ -602,53 +634,75 @@ public class CodeBlockModClient implements ClientModInitializer {
     /** 设置可配置第二窗口显示源+抓帧间隔：""=纯背景+文字；"screen"=实时镜像主画面（任意界面含模组GUI都会复刻）。
      *  frameInterval=每多少帧抓一次（1=每帧最流畅，10=默认，越大越省），<=0 用默认 10。 */
     public static void setSecondWindowSource(String id, String source, int frameInterval) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowSource(id, source, frameInterval);
     }
 
     /** 旧版兼容：设置显示源，用默认 10 帧间隔。 */
     public static void setSecondWindowSource(String id, String source) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowSource(id, source);
     }
 
     /** V3.34：设置框选区域显示源：从主画面裁剪 (x,y,w,h) 区域实时复制到窗口（屏幕像素坐标，左上原点）。 */
     public static void setSecondWindowRegion(String id, int x, int y, int w, int h, int frameInterval) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowRegion(id, x, y, w, h, frameInterval);
     }
 
     /** V3.34：设置区域显示效果：rotation 0/1/2/3=0°/90°/180°/270°顺时针；mirror 0=无 1=左右 2=上下。 */
     public static void setSecondWindowRegionEffect(String id, int rotation, int mirror) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowRegionEffect(id, rotation, mirror);
     }
 
     /** V3.35：设置区域显示效果（任意角度）：degrees 顺时针度数（任意浮点值，自动归一）；mirror 同上。 */
     public static void setSecondWindowRegionEffectDeg(String id, float degrees, int mirror) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowRegionEffectDeg(id, degrees, mirror);
     }
 
     /** V3.34：设置任意界面显示源：界面类简单名匹配（忽略大小写，Screen 后缀可省略），关闭界面后定格。 */
     public static void setSecondWindowCustomScreen(String id, String screenName, int frameInterval) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowCustomScreen(id, screenName, frameInterval);
     }
 
     /** V3.35：设置四角扭曲（CSV "x1,y1,...,x4,y4" 顺时针 LT/RT/RB/LB，屏幕像素坐标）；空串清除。 */
     public static void setSecondWindowRegionWarp(String id, String warpCsv) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowRegionWarp(id, warpCsv);
     }
 
     /** V3.36：设置任务栏分组：同组窗口堆叠为一个独立任务栏图标（与 MC 主窗口分开）。
      *  group 相同=同组；空串=恢复默认。iconPath 空=自动生成彩色图标；非空=png/jpg 文件路径。 */
     public static void setSecondWindowTaskbarGroup(String id, String group, String iconPath) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowTaskbarGroup(id, group, iconPath);
     }
 
     /** V3.40：设置套索（CSV "x1,y1,x2,y2,..." 屏幕像素，≥3 点）；空串清除。
      *  圈内显示画面、圈外=窗口背景色；与扭曲互斥。 */
     public static void setSecondWindowRegionLasso(String id, String lassoCsv) {
+        if (AwaMode.isEnabled()) return;
         SecondWindowManager.getInstance().setWindowRegionLasso(id, lassoCsv);
+    }
+
+    /** V3.41：窗口显示图片：name=res/pictures/ 相对路径或绝对路径；窗口尺寸自动跟随图片分辨率。 */
+    public static void setSecondWindowPicture(String id, String name) {
+        if (AwaMode.isEnabled()) return;
+        SecondWindowManager.getInstance().setWindowPicture(id, name);
+    }
+
+    /** V3.41：窗口播放视频：name=res/videos/ 相对路径或绝对路径（mp4/H.264）；窗口尺寸自动跟随视频分辨率。 */
+    public static void setSecondWindowVideo(String id, String name, boolean loop) {
+        if (AwaMode.isEnabled()) return;
+        SecondWindowManager.getInstance().setWindowVideo(id, name, loop);
     }
 
     /** 开启/关闭「预设自动识别」（作用于内置单例第二窗口）：按主窗口当前界面自动切 screenshot 并自动对齐尺寸。 */
     public static void setSecondWindowPresetEnabled(boolean enabled) {
+        if (AwaMode.isEnabled()) return;
         if (secondWindowRenderer != null) {
             secondWindowRenderer.setPresetEnabled(enabled);
         }

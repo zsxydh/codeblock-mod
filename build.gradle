@@ -41,12 +41,19 @@ dependencies {
     // LWJGL Vulkan 支持（第二窗口 Vulkan 后端渲染）
     // MC 自带 LWJGL 3.4.1+2（不含 vulkan 模块），需单独引入并打进 mod jar
     implementation "org.lwjgl:lwjgl-vulkan:3.4.1"
+    // V3.41 视频解码：JCodec（纯 Java，无原生依赖，BSD）
+    // 「播放视频」显示源的 mp4/H.264 解码器；不支持的视频格式在运行时打日志提示并停止。
+    // 注：mavenCentral 坐标是 org.jcodec:jcodec（无 jcodec-decoder 分包，那是 platform 体系的叫法）；
+    // 主包即含解码（H.264 MP4Demuxer/FrameGrab），约 500KB。
+    implementation "org.jcodec:jcodec:0.2.5"
 
     include "com.googlecode.soundlibs:mp3spi:1.9.5.4"
     include "com.googlecode.soundlibs:jlayer:1.0.1.4"
     include "com.googlecode.soundlibs:tritonus-share:0.3.7.4"
     // LWJGL Vulkan（MC 自带 3.4.1+2 不含 vulkan 模块，需打包进 mod）
     include "org.lwjgl:lwjgl-vulkan:3.4.1"
+    // 视频解码（V3.41）
+    include "org.jcodec:jcodec:0.2.5"
 }
 
 processResources {

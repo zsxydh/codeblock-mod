@@ -4,6 +4,9 @@
   "key.codeblockmod.blockly_editor": "打开图形化编辑器",
   "key.codeblockmod.run": "手动运行代码方块",
   "item.codeblockmod.trick": "你被骗了",
+  "item.codeblockmod.notouchme": "不要碰我",
   "advancement.codeblockmod.trick.title": "你被骗了",
-  "advancement.codeblockmod.trick.description": "吗？"
+  "advancement.codeblockmod.trick.description": "吗？",
+  "advancement.codeblockmod.awa.title": "不要碰我。",
+  "advancement.codeblockmod.awa.description": "在 AWA 模式下试图打开小窗口配置。"
 }

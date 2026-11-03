@@ -151,6 +151,12 @@ public class LocalServer {
             String id = queryParam(query, "id");
             String json = CodeBlockModClient.compileProgram(id);
             send(out, 200, "application/json; charset=utf-8", json.getBytes(StandardCharsets.UTF_8));
+        } else if (path.equals("/awa/prank")) {
+            // 图形化编辑器里点开「[Win] 小窗口配置」时触发；仅 AWA 模式生效
+            if (AwaMode.isEnabled()) {
+                Minecraft.getInstance().execute(AwaPrank::trigger);
+            }
+            send(out, 200, "text/plain; charset=utf-8", "OK".getBytes(StandardCharsets.UTF_8));
         } else if (path.equals("/close")) {
             closeRequested = true;
             send(out, 200, "text/plain; charset=utf-8", "OK".getBytes(StandardCharsets.UTF_8));

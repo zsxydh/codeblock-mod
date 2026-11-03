@@ -57,6 +57,13 @@ public class CodeBlockMod implements ModInitializer {
             BuiltInRegistries.ITEM, TRICK_ID,
             new Item(new Item.Properties().setId(TRICK_KEY)));
 
+    /** AWA 彩蛋成就图标物品（不可获取，仅用于 advancement 的 icon）。 */
+    public static final Identifier NOTOUCHME_ID = Identifier.fromNamespaceAndPath(MOD_ID, "notouchme");
+    public static final ResourceKey<Item> NOTOUCHME_KEY = ResourceKey.create(BuiltInRegistries.ITEM.key(), NOTOUCHME_ID);
+    public static final Item NOTOUCHME_ITEM = Registry.register(
+            BuiltInRegistries.ITEM, NOTOUCHME_ID,
+            new Item(new Item.Properties().setId(NOTOUCHME_KEY)));
+
     private static ResourceKey<net.minecraft.world.item.CreativeModeTab> tabKey(String name) {
         return ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.fromNamespaceAndPath("minecraft", name));
     }
@@ -148,6 +155,25 @@ public class CodeBlockMod implements ModInitializer {
                         new RenamePacket.CompileResultPayload(err == null ? "1" : "0", msg));
             } catch (Throwable t) {
                 LOGGER.warn("[代码方块] 回传编译结果失败：{}", t.toString());
+            }
+        });
+    }
+
+    /** AWA 彩蛋：授予「不要碰我。」成就（impossible 触发器直接 award）。 */
+    public static void handleAwaAward(ServerPlayer player) {
+        if (player == null) return;
+        MinecraftServer server = (player.level() instanceof net.minecraft.server.level.ServerLevel sl)
+                ? sl.getServer() : null;
+        if (server == null) return;
+        server.execute(() -> {
+            try {
+                var holder = server.getAdvancements().get(
+                        Identifier.fromNamespaceAndPath(MOD_ID, "awa"));
+                if (holder != null) {
+                    player.getAdvancements().award(holder, "pranked");
+                }
+            } catch (Throwable t) {
+                LOGGER.warn("[代码方块] 授予 AWA 成就失败：{}", t.toString());
             }
         });
     }

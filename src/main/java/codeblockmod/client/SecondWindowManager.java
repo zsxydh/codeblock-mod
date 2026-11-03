@@ -37,6 +37,15 @@ public class SecondWindowManager {
      *  不可用时自动回落 PBO/同步截图路径。 */
     static final boolean MIRROR_SHARE_FLAG = Boolean.getBoolean("codeblock.mirrorshare");
 
+    /** Vulkan 后端无 GL 上下文提示只打一次，避免刷屏。 */
+    private static boolean noGlContextWarned = false;
+    /** 当前渲染后端能否创建 GL 小窗（Vulkan 后端下为 false，一旦确认为 false 就不再尝试）。 */
+    private static volatile boolean glUnavailable = false;
+
+    public static boolean isGlAvailable() {
+        return !glUnavailable;
+    }
+
     /** 单个可配置窗口的句柄与配置。 */
     public static class ConfigurableWindow {
         public final String id;
@@ -48,10 +57,15 @@ public class SecondWindowManager {
         public boolean fullscreenCap; // 允许 Alt+Enter 全屏
         public boolean resizable;    // 允许拖拽改变尺寸
         public boolean focusable;    // 创建后是否抢焦点（false=后台创建，MC 不掉焦点）
+        public volatile boolean alwaysOnTop = false; // 置顶（GLFW_FLOATING），防止被主窗口盖住
+        public volatile boolean noActivate = false;  // 点击不抢焦点（Windows WS_EX_NOACTIVATE）
         public float r, g, b, a;     // 清屏背景色
         public boolean created = false;
         public boolean destroyed = false;
         public boolean isFullscreen = false;
+        // GLFW 回调（持有 native thunk，destroy 时必须 free，否则 native 内存泄漏）
+        private GLFWWindowSizeCallback sizeCb;
+        private GLFWWindowCloseCallback closeCb;
         // 窗口内显示的文字（支持 § 颜色码，如 §c红 §a绿 §b青 §7灰 §l粗体）
         public volatile String text = "";
         public volatile boolean textDirty = false; // 文字/字体/位置任一变了需重建文字纹理
@@ -120,7 +134,32 @@ public class SecondWindowManager {
         /** V3.40 套索：int[2n]=x,y 交替（n≥3，屏幕像素）；null=无。圈内显示画面、圈外=窗口背景色；ear-clipping 三角化绘制。
  *  优先级：lasso > warp > 常规矩形。 */
         volatile int[] regionLasso = null;
+
+        // ===== V3.41 picture/video 媒体显示源 =====
+        volatile String pictureName = "";   // picture 源：图片名（存档 res/pictures/ 下相对路径或绝对路径）
+        volatile boolean pictureLoaded = false; // 图片已解码上传（一次）
+        volatile String videoName = "";     // video 源：视频名（存档 res/videos/ 下 mp4）
+        volatile VideoPlayer videoPlayer = null; // 播放器实例（video 源独占，null=未播）
+        volatile boolean videoLoop = true;  // 循环播放
+        volatile boolean mediaResizePending = false; // 待按媒体尺寸重设窗口（主线程 tick 消费）
+        volatile int mediaW = 0, mediaH = 0; // 媒体原始尺寸（resize 目标）
+        volatile boolean mediaResizeApplied = false; // video 首帧 resize 已触发（防每帧重设）
+        volatile boolean videoBroken = false;   // 视频打开失败（本源在本窗口不再重试，换源重置）
+
+        /** 媒体路径解析：绝对路径直用；相对=dir/名；全路径化。 */
+        private static String resolveMediaPath(String name, java.nio.file.Path dir) {
+            String t = (name == null) ? "" : name.trim();
+            if (t.isEmpty()) return "";
+            boolean abs = t.matches("^[A-Za-z]:[\\\\/].*") || t.startsWith("\\\\\\\\") || t.startsWith("/");
+            if (abs) return t;
+            return dir.resolve(t).toString();
+        }
         volatile String customScreenName = ""; // custom 显示源：目标界面类简单名（忽略大小写；Screen 后缀可省略）
+        /** AWA：world 源画面中心叠加反色十字准星（仅 displaySource="world" 时生效）。 */
+        volatile boolean crosshairOverlay = false;
+        /** AWA：界面层捕获按内容包围盒裁剪（alpha>200 像素范围），窗口只包实际控件 → 长扁界面配长扁窗。 */
+        volatile boolean cropToContent = false;
+        int whiteTex = 0;              // 1x1 白色纹理（准星纯色矩形用，本窗口 context 对象）
 
         // 主线程代做标志：脚本在后台线程调用 close/move 时只设标志，主线程 tickAll 代做 GLFW（防跨线程 FATAL/静默失败）
         volatile boolean pendingDestroy = false;  // 待销毁（主线程 tickAll 代做 destroy+remove）
@@ -224,6 +263,31 @@ public class SecondWindowManager {
             if (!"region".equals(this.displaySource)) this.displaySource = "region";
         }
 
+        /** V3.41：设置图片显示源：name=res/pictures/ 下相对路径或绝对路径；窗口尺寸自动跟随图片分辨率。 */
+        void setPicture(String name) {
+            stopVideo();
+            this.pictureName = (name == null) ? "" : name.trim();
+            this.pictureLoaded = false;
+            this.displaySource = "picture";
+        }
+
+        /** V3.41：设置视频显示源：name=res/videos/ 下 mp4；窗口尺寸自动跟随视频分辨率。失败=切回图片空屏并留日志。 */
+        void setVideo(String name, boolean loop) {
+            stopVideo();
+            this.videoName = (name == null) ? "" : name.trim();
+            this.videoLoop = loop;
+            this.displaySource = "video";
+        }
+
+        /** 停掉视频播放（切源/清屏时调）。 */
+        void stopVideo() {
+            VideoPlayer vp = this.videoPlayer;
+            this.videoPlayer = null;
+            if (vp != null) {
+                vp.stop();
+            }
+        }
+
         /** 请求销毁（主线程代做）。跨线程安全：只设标志。 */
         void requestDestroy() { this.pendingDestroy = true; }
 
@@ -289,6 +353,10 @@ public class SecondWindowManager {
         void clearContent() {
             setText("");
             this.displaySource = "";
+            stopVideo();
+            pictureLoaded = false;
+            videoBroken = false;
+            mediaResizeApplied = false;
         }
 
         /** 设置要显示的文字（跨线程安全：只改数值+标志，不碰 GL；GL 上传在主线程 tick 做）。
@@ -350,11 +418,16 @@ public class SecondWindowManager {
             // 记录当前上下文（主窗口），稍后切回
             long prevCtx = GLFW.glfwGetCurrentContext();
             try {
+                // 重置 hint 到默认值，避免上一个窗口的 GLFW_FLOATING/FOCUS_ON_SHOW 等 hint
+                // 泄漏到后续创建的窗口（hint 是 GLFW 全局状态）
+                GLFW.glfwDefaultWindowHints();
                 // 创建前设 hint：默认后台模式 → 显示时不抢焦点、初始不获焦点
                 if (!focusable) {
                     GLFW.glfwWindowHint(GLFW.GLFW_FOCUS_ON_SHOW, GLFW.GLFW_FALSE);
                     GLFW.glfwWindowHint(GLFW.GLFW_FOCUSED, GLFW.GLFW_FALSE);
                 }
+                // 置顶：GLFW 3.5 起 GLFW_FLOATING 是 hint-only 属性，必须在创建前设
+                GLFW.glfwWindowHint(GLFW.GLFW_FLOATING, alwaysOnTop ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
                 // share 参数：
                 //  - 默认 NULL（不共享上下文）：共享后 GL 对象 ID 命名空间统一，
                 //    早期曾因误删/覆盖 MC 纹理与 shader 导致 F3 绿色描边、渲染乱码等污染怪象，
@@ -383,6 +456,21 @@ public class SecondWindowManager {
                 }
 
                 GLFW.glfwMakeContextCurrent(handle);
+                // Vulkan 渲染后端下 MC 主窗口是 GLFW_NO_API，新建窗口同样没有 OpenGL 上下文，
+                // 此时直接调 GL 会让 JVM 原生层 FATAL abort（整个游戏崩掉）。
+                // 这里先确认上下文真的切换成功，失败就销毁窗口并放弃创建。
+                if (GLFW.glfwGetCurrentContext() != handle) {
+                    glUnavailable = true;
+                    if (!noGlContextWarned) {
+                        noGlContextWarned = true;
+                        System.err.println("[CodeBlockMod] 当前渲染后端没有可用的 OpenGL 上下文（Vulkan 后端），"
+                                + "已跳过第二窗口创建；如需第二窗口功能，请在视频设置/options.txt 里把图形后端切回 OpenGL。");
+                    }
+                    GLFW.glfwDestroyWindow(handle);
+                    handle = 0L;
+                    created = false;
+                    return false;
+                }
                 GL11.glViewport(0, 0, width, height);
 
                 // 兜底：创建后显式设置焦点属性（对已存在的窗口同样生效）
@@ -394,7 +482,7 @@ public class SecondWindowManager {
                 // 挂回调（注意：回调在主线程 poll 时执行，此时 current context 是主窗口——
                 // 这里只更新尺寸字段，绝不能调 GL（会设到主窗口 context）。
                 // 小窗口 context 的 viewport 由 tick() 每帧按最新字段同步）
-                GLFWWindowSizeCallback sizeCb = new GLFWWindowSizeCallback() {
+                sizeCb = new GLFWWindowSizeCallback() {
                     @Override public void invoke(long window, int w, int h) {
                         if (window == handle) {
                             width = w; height = h;
@@ -406,17 +494,20 @@ public class SecondWindowManager {
                 // 可关闭：× 或 F4 → 标记 destroyed 并销毁（LWJGL 3.4.1 关闭回调 invoke(long) 单形参）
                 if (closable) {
                     final long selfHandle = handle; // 捕获（create 时 handle 已赋好）
-                    GLFW.glfwSetWindowCloseCallback(handle, new GLFWWindowCloseCallback() {
+                    closeCb = new GLFWWindowCloseCallback() {
                         @Override public void invoke(long window) {
                             if (window == selfHandle) {
                                 SecondWindowManager.getInstance().markClosedByUser(selfHandle);
                             }
                         }
-                    });
+                    };
+                    GLFW.glfwSetWindowCloseCallback(handle, closeCb);
                 }
 
                 // 位置
                 GLFW.glfwSetWindowPos(handle, x, y);
+                // 点击不抢焦点（WS_EX_NOACTIVATE）：点小窗不把主窗口挤到后台、不触发 MC 暂停
+                if (noActivate) TaskbarGroupHelper.setNoActivate(handle, true);
                 // 尺寸可拖拽（resizable 参数在 createWindow 时由 GLFW 控制；这里通过 setWindowSizeCallback 已允许 resize）
                 // 若 resizable=false，限制窗口尺寸=初始值（用 framebuffer 回调 + 固定 size 较麻烦，简化：resizable 仅作为语义标志）
 
@@ -521,6 +612,7 @@ public class SecondWindowManager {
                 GLFW.glfwMakeContextCurrent(selfHandle);
                 if (textTex != 0) { GL11.glDeleteTextures(textTex); textTex = 0; }
                 if (imgTex != 0) { GL11.glDeleteTextures(imgTex); imgTex = 0; }
+                if (whiteTex != 0) { GL11.glDeleteTextures(whiteTex); whiteTex = 0; }
                 releaseShareResources();
                 if (textVao != 0) { GL30.glDeleteVertexArrays(textVao); textVao = 0; }
                 if (textVbo != 0) { GL15.glDeleteBuffers(textVbo); textVbo = 0; }
@@ -529,6 +621,10 @@ public class SecondWindowManager {
                 GLFW.glfwDestroyWindow(selfHandle);
                 handle = 0L;
                 created = false;
+                // 释放 GLFW 回调持有的 native thunk（不 free 会持续泄漏 native 内存，
+                // AWA 的 GUI/F3 窗频繁创建销毁尤甚）
+                if (sizeCb != null) { sizeCb.free(); sizeCb = null; }
+                if (closeCb != null) { closeCb.free(); closeCb = null; }
                 if (prevCtx != 0L && prevCtx != selfHandle) {
                     GLFW.glfwMakeContextCurrent(prevCtx);
                     // 修复 viewport 污染：恢复主窗口 viewport，解绑 FBO
@@ -888,6 +984,61 @@ public class SecondWindowManager {
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         }
 
+        /** AWA：窗口中心叠加反色十字准星（1x1 白纹理 + ONE_MINUS_DST_COLOR 反色混合，
+         *  与 vanilla 准星反色效果一致：亮底显黑、暗底显白，任何世界画面下都可见）。
+         *  尺寸跟窗口短边 1/17（≈vanilla 15px/255 GUI 高），clamp [14,64]。需已 makeContextCurrent。 */
+        private void drawCrosshairOverlay() {
+            if (width < 8 || height < 8) return;   // 最小化/极小尺寸除零防护
+            ensureQuadPipeline();
+            if (textShader == 0 || textVao == 0) return;
+            if (whiteTex == 0) {
+                whiteTex = GL11.glGenTextures();
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, whiteTex);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+                ByteBuffer px = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder());
+                px.put((byte) 0xFF).put((byte) 0xFF).put((byte) 0xFF).put((byte) 0xFF).flip();
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, 1, 1, 0,
+                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, px);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+            }
+            float len = Math.max(14f, Math.min(64f, Math.min(width, height) / 17f)); // 十字总长(px)
+            float th = Math.max(2f, len / 6f);                                       // 臂粗(px)
+            // 像素 → NDC 半尺寸（NDC ±1 = 窗口半宽/半高，即 px 宽/窗口宽）
+            drawSolidRectNDC(-len / width, -th / height, len / width, th / height);   // 横臂
+            drawSolidRectNDC(-th / width, -len / height, th / width, len / height);   // 竖臂
+        }
+
+        /** 用共享四边形管线画一个反色混合的纯色 NDC 矩形（准星用；画完恢复常规 alpha 混合）。 */
+        private void drawSolidRectNDC(float x0, float y0, float x1, float y1) {
+            float[] quad = {
+                x0, y0, 0f, 0f,   // 左下
+                x1, y0, 1f, 0f,   // 右下
+                x0, y1, 0f, 1f,   // 左上
+                x1, y1, 1f, 1f    // 右上
+            };
+            ByteBuffer qb = ByteBuffer.allocateDirect(quad.length * 4).order(ByteOrder.nativeOrder());
+            for (float f : quad) qb.putFloat(f);
+            qb.flip();
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, textVbo);
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, qb, GL15.GL_DYNAMIC_DRAW);
+            GL20.glUseProgram(textShader);
+            int uTex = GL20.glGetUniformLocation(textShader, "uTex");
+            GL20.glUniform1i(uTex, 0);
+            GL30.glBindVertexArray(textVao);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, whiteTex);
+            GL11.glEnable(GL11.GL_BLEND);
+            // 反色混合：src=白 → dst' = 1-dst（同 vanilla 准星 RENDER_TYPE_CROSSHAIR 视觉）
+            GL11.glBlendFunc(GL11.GL_ONE_MINUS_DST_COLOR, GL11.GL_ONE_MINUS_SRC_COLOR);
+            GL11.glDrawArrays(GL11.GL_TRIANGLE_STRIP, 0, 4);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL30.glBindVertexArray(0);
+            GL20.glUseProgram(0);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        }
+
         /** V3.34：绘制框选区域（UV 子矩形裁剪 + 旋转/镜像效果 + letterbox 保比例居中）。
          *  坐标系：regionX/Y/W/H 为屏幕像素坐标（左上原点，与 GUI 一致）；imgTex 行 0=画面底部（GL 原序）。
          *  效果零渲染开销：区域裁剪=UV 子矩形；旋转 0/90/180/270=UV 角标重排；镜像=u/v 轴翻转。
@@ -1051,11 +1202,17 @@ public class SecondWindowManager {
         private void renderScreenMirror() {
             String src = displaySource;
             if (src == null || src.isEmpty()) {
-                // 关闭：释放镜像纹理（定格模式下 imgTex 保留，只有显式关才删）
-                if (imgTex != 0) {
-                    GL11.glDeleteTextures(imgTex); imgTex = 0;
-                    imgTexW = 0; imgTexH = 0;
-                }
+            // 关闭：释放镜像纹理（定格模式下 imgTex 保留，只有显式关才删）
+            if (imgTex != 0) {
+                GL11.glDeleteTextures(imgTex); imgTex = 0;
+                imgTexW = 0; imgTexH = 0;
+            }
+            if ("video".equals(displaySource)) {
+                stopVideo();
+            }
+            pictureLoaded = false; // 图片源关闭后重开需重解
+            videoBroken = false;
+            mediaResizeApplied = false;
                 // V3.29：同时释放镜像管线资源（PBO 属主 context；share 属本窗口 context）
                 releasePboResources();
                 releaseShareResources();
@@ -1076,6 +1233,78 @@ public class SecondWindowManager {
                 if (px != null && sw > 0 && sh > 0) {
                     uploadScreenBytes(px, sw, sh);
                 }
+            } else if (src.equals("picture")) {
+                // V3.41 图片：ImageIO 解码一次→上传纹理→铺满；首帧携带媒体尺寸触发窗口 resize
+                if (!pictureLoaded) {
+                    java.awt.image.BufferedImage img = null;
+                    try {
+                        String p = resolveMediaPath(pictureName, codeblockmod.util.CodeBlockPaths.picturesDir());
+                        java.io.File f = new java.io.File(p);
+                        if (f.isFile()) {
+                            img = javax.imageio.ImageIO.read(f);
+                        } else {
+                            System.out.println("[CodeBlockMod] 图片未找到，窗口置空: " + pictureName);
+                        }
+                    } catch (Throwable t) {
+                        System.out.println("[CodeBlockMod] 图片解码失败(" + pictureName + "): " + t);
+                    }
+                    if (img != null) {
+                        int iw = img.getWidth(), ih = img.getHeight();
+                        int[] argb = img.getRGB(0, 0, iw, ih, null, 0, iw);
+                        ByteBuffer buf = java.nio.ByteBuffer.allocateDirect(argb.length * 4).order(ByteOrder.nativeOrder());
+                        for (int p : argb) {
+                            buf.put((byte) ((p >>> 16) & 0xFF));
+                            buf.put((byte) ((p >>> 8) & 0xFF));
+                            buf.put((byte) (p & 0xFF));
+                            buf.put((byte) ((p >>> 24) & 0xFF));
+                        }
+                        buf.flip();
+                        uploadImageTexture(buf, iw, ih);
+                        mediaW = iw; mediaH = ih;
+                        mediaResizePending = true;
+                    } else {
+                        if (imgTex != 0) { GL11.glDeleteTextures(imgTex); imgTex = 0; }
+                        imgTexW = 0; imgTexH = 0;
+                    }
+                    pictureLoaded = true;
+                }
+                if (imgTex != 0) drawFittedQuad(imgTex, imgTexW, imgTexH);
+            } else if (src.equals("video")) {
+                // V3.41 视频：懒启动 VideoPlayer（主线程开文件）→每 tick pollFrame→上传→铺满
+                if (videoPlayer == null && !videoName.isEmpty() && !videoBroken) {
+                    try {
+                        String p = resolveMediaPath(videoName, codeblockmod.util.CodeBlockPaths.videosDir());
+                        VideoPlayer vp = VideoPlayer.open(new java.io.File(p), videoLoop);
+                        if (vp != null) {
+                            videoPlayer = vp;
+                        } else {
+                            videoBroken = true;
+                            System.out.println("[CodeBlockMod] 视频无法打开（切回空画面）: " + videoName + "（支持 mp4/H.264，放存档 res/videos/）");
+                        }
+                    } catch (Throwable t) {
+                        videoBroken = true;
+                        System.out.println("[CodeBlockMod] 视频启动异常(" + videoName + "): " + t);
+                    }
+                }
+                VideoPlayer vp = videoPlayer;
+                if (vp != null) {
+                    VideoPlayer.Frame f = vp.pollFrame();
+                    if (f != null) {
+                        ByteBuffer buf = ByteBuffer.allocateDirect(f.rgba.length).order(ByteOrder.nativeOrder());
+                        buf.put(f.rgba);
+                        buf.flip();
+                        uploadImageTexture(buf, f.w, f.h);
+                        if (!mediaResizeApplied) {
+                            mediaW = f.w; mediaH = f.h;
+                            mediaResizePending = true;
+                            mediaResizeApplied = true;
+                        }
+                    }
+                    if (!vp.isRunning() && imgTex != 0) {
+                        // 播完（非循环）：保留最后一帧（定格）
+                    }
+                }
+                if (imgTex != 0) drawFittedQuad(imgTex, imgTexW, imgTexH);
             } else if (src.equals("snapshot")) {
                 // 快照：当帧同步抓一帧后定格（displaySource 切回 ""，imgTex 保留继续显示）。
                 // 同步路径需拖动保护（glReadPixels 同步阻塞会卡主线程）。
@@ -1111,6 +1340,8 @@ public class SecondWindowManager {
                         // V3.34：region 用 UV 子矩形裁剪+效果绘制；screen/world 铺满
                         if (src.equals("region")) drawRegionQuad(imgTex);
                         else drawFullscreenQuad(imgTex);
+                        // AWA：world 源叠加反色十字准星（3D 画面带准星）
+                        if (src.equals("world") && crosshairOverlay) drawCrosshairOverlay();
                     }
                     return;
                 }
@@ -1124,6 +1355,8 @@ public class SecondWindowManager {
                 }
             }
             drawHudOrFullscreen(src);
+            // AWA：world 源叠加反色十字准星（PBO 回退路径同样生效）
+            if (src.equals("world") && crosshairOverlay) drawCrosshairOverlay();
         }
 
         /** V3.30：全帧 RGBA 字节上传到镜像纹理（尺寸变化重建；同步截图/快照/HUD 消费共用）。
@@ -1209,9 +1442,10 @@ public class SecondWindowManager {
                 match = s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
             } else if (matchType == SCREEN_MATCH_CUSTOM) {
                 // V3.34 任意界面：按类简单名匹配（忽略大小写；填的名字可省略 Screen 后缀自动补全）
+                // AWA 模式用 "*" 通配任意界面（每个界面只截自己的 GUI 层）
                 String want = customScreenName;
                 String sn = s.getClass().getSimpleName();
-                match = !want.isEmpty() && (sn.equalsIgnoreCase(want)
+                match = !want.isEmpty() && ("*".equals(want) || sn.equalsIgnoreCase(want)
                         || (!want.endsWith("Screen") && sn.equalsIgnoreCase(want + "Screen")));
             } else {
                 match = s instanceof net.minecraft.client.gui.screens.PauseScreen;
@@ -1234,23 +1468,48 @@ public class SecondWindowManager {
                     try {
                         int iw = img.getWidth(), ih = img.getHeight();
                         int[] pix = img.getPixels();
-                        int bytes = pix.length * 4;
+                        // 内容包围盒（AWA cropToContent）：alpha>200 的像素才算内容——
+                        // 界面全屏半透明蒙版 alpha≈128 不计入，这样命令方块/聊天输入条等
+                        // 长扁界面只包实际控件 → 窗口又长又扁；全透明兜底整帧。
+                        int bx0 = 0, by0 = 0, bx1 = iw - 1, by1 = ih - 1;
+                        if (cropToContent) {
+                            int mx0 = iw, my0 = ih, mx1 = -1, my1 = -1;
+                            // 隔 2 行/列采样（精度 ±2px，4px 外扩边距兜底；全扫在渲染线程太贵）
+                            for (int yy = 0; yy < ih; yy += 2) {
+                                int row = yy * iw;
+                                for (int xx = 0; xx < iw; xx += 2) {
+                                    if (((pix[row + xx] >>> 24) & 0xFF) > 200) {
+                                        if (xx < mx0) mx0 = xx;
+                                        if (xx > mx1) mx1 = xx;
+                                        if (yy < my0) my0 = yy;
+                                        if (yy > my1) my1 = yy;
+                                    }
+                                }
+                            }
+                            if (mx1 >= 0) {
+                                // 外扩 4px（抗锯齿边缘/阴影），clamp 到图像内
+                                bx0 = Math.max(0, mx0 - 4); by0 = Math.max(0, my0 - 4);
+                                bx1 = Math.min(iw - 1, mx1 + 4); by1 = Math.min(ih - 1, my1 + 4);
+                            }
+                        }
+                        int bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+                        int bytes = bw * bh * 4;
                         if (screenCaptureOut == null || screenCaptureOut.length != bytes) {
                             screenCaptureOut = new byte[bytes];
                         }
                         // 行序翻转（NativeImage 行0=顶部 → imgTex 约定行0=底部，drawQuad UV 匹配正立）+ 保留 alpha
-                        for (int y = 0; y < ih; y++) {
-                            int srcRow = (ih - 1 - y) * iw;
-                            for (int x = 0; x < iw; x++) {
-                                int argb = pix[srcRow + x];
-                                int o = (y * iw + x) * 4;
+                        for (int y = 0; y < bh; y++) {
+                            int srcRow = (by1 - y) * iw;
+                            for (int x = 0; x < bw; x++) {
+                                int argb = pix[srcRow + bx0 + x];
+                                int o = (y * bw + x) * 4;
                                 screenCaptureOut[o]     = (byte) ((argb >>> 16) & 0xFF);
                                 screenCaptureOut[o + 1] = (byte) ((argb >>> 8) & 0xFF);
                                 screenCaptureOut[o + 2] = (byte) (argb & 0xFF);
                                 screenCaptureOut[o + 3] = (byte) ((argb >>> 24) & 0xFF);
                             }
                         }
-                        screenCaptureW = iw; screenCaptureH = ih;
+                        screenCaptureW = bw; screenCaptureH = bh;
                     } finally {
                         screenCapturePending = false;
                         try { img.close(); } catch (Exception ignored) {}
@@ -1337,7 +1596,7 @@ public class SecondWindowManager {
         }
         /** HUD 抓取结果缓存（帧中入队回调写，renderScreenMirror 读）。 */
         private byte[] hudCaptureOut = null;
-        private int hudCaptureW = 0, hudCaptureH = 0;
+        private volatile int hudCaptureW = 0, hudCaptureH = 0;   // 渲染线程写/主线程 getContentSize 读
         /** in-flight 标志：上一个 Screenshot 下载命令回调完成前不再入队（防命令队列洪水丢弃）。 */
         private volatile boolean hudCapturePending = false;
         /** 帧中抓取节流计数（每 screenInterval 帧入队一次）。 */
@@ -1346,7 +1605,7 @@ public class SecondWindowManager {
         // ===== V3.31：界面层（背包/暂停）抓取缓存 =====
         /** 界面层抓取结果缓存（全帧 RGBA，行0=画面底部；复用防全帧 8MB/次 GC 压力）。 */
         private byte[] screenCaptureOut = null;
-        private int screenCaptureW = 0, screenCaptureH = 0;
+        private volatile int screenCaptureW = 0, screenCaptureH = 0;   // 渲染线程写/主线程 getContentSize 读
         private volatile boolean screenCapturePending = false;
         /** 门控类型常量：1=容器界面（背包/箱子/熔炉等 AbstractContainerScreen）；2=PauseScreen。 */
         static final int SCREEN_MATCH_INVENTORY = 1;
@@ -1881,6 +2140,10 @@ public class SecondWindowManager {
                                 boolean closable, boolean fullscreenCap, boolean resizable,
                                 boolean focusable) {
         if (id == null || id.isEmpty()) return "";
+        if (glUnavailable) {
+            // Vulkan 渲染后端：没有 GL 上下文，小窗口根本无法创建（再尝试会 FATAL 崩游戏）
+            return "";
+        }
         if (windows.containsKey(id)) return id;
         int w = Math.max(32, width), h = Math.max(32, height);
         ConfigurableWindow cw = new ConfigurableWindow(id, w, h, x, y, closable, fullscreenCap, resizable, focusable,
@@ -2070,6 +2333,23 @@ public class SecondWindowManager {
         }
     }
 
+    /** V3.41：窗口显示图片：name=res/pictures/ 相对路径或绝对路径；窗口尺寸自动跟随图片分辨率。 */
+    public void setWindowPicture(String id, String name) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) {
+            cw.setPicture(name);
+        }
+    }
+
+    /** V3.41：窗口播放视频：name=res/videos/ 相对路径或绝对路径（mp4/H.264，JCodec 解码）；
+     *  窗口尺寸自动跟随视频分辨率；loop=true 循环；播完非循环定格末帧。 */
+    public void setWindowVideo(String id, String name, boolean loop) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) {
+            cw.setVideo(name, loop);
+        }
+    }
+
     /** V3.36：设置任务栏分组：同组窗口堆叠为一个独立任务栏图标（与 MC 主窗口分开）。
  *  group 相同=同组；空串=恢复默认（回到与 MC 主窗口同组）。
  *  iconPath 空=按组名自动生成彩色图标；非空=png/jpg 文件路径。 */
@@ -2086,10 +2366,89 @@ public class SecondWindowManager {
         if (cw != null) cw.clearContent();
     }
 
-    /** 设置背景色。 */
+    /** 设置背景色。窗口已创建=立即清屏生效；尚未创建=先存字段，create() 后按该色清屏。 */
     public void setBackgroundColor(String id, float r, float g, float b, float a) {
         ConfigurableWindow cw = windows.get(id);
-        if (cw != null && cw.created && !cw.destroyed) cw.setBackgroundColor(r, g, b, a);
+        if (cw == null || cw.destroyed) return;
+        if (cw.created) {
+            cw.setBackgroundColor(r, g, b, a);
+        } else {
+            cw.r = r; cw.g = g; cw.b = b; cw.a = a;
+        }
+    }
+
+    /** 让窗口几何等于指定值：尺寸变了立即 resize；位置变了走主线程代做（tickAll）。
+     *  已创建且未在销毁流程中的窗口才处理。 */
+    public void ensureWindowGeometry(String id, int x, int y, int w, int h) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw == null || !cw.created || cw.destroyed || cw.pendingDestroy) return;
+        int ww = Math.max(32, w), hh = Math.max(32, h);
+        // 容差 4px：用户手动拖拽改尺寸时不要每 tick 抢回去（resize 会同步清屏+swap，很贵）
+        if (Math.abs(cw.width - ww) > 4 || Math.abs(cw.height - hh) > 4) cw.resize(ww, hh);
+        if (cw.x != x || cw.y != y) cw.requestMove(x, y);
+    }
+
+    /** 当前窗口实际尺寸（未创建/不存在返回 null）。AWA 用它检测用户手动拖拽改尺寸。 */
+    public int[] getWindowSize(String id) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw == null || !cw.created || cw.destroyed) return null;
+        return new int[]{cw.width, cw.height};
+    }
+
+    /** 当前窗口实际位置（未创建/不存在返回 null）。AWA 用它检测用户手动拖动窗口。 */
+    public int[] getWindowPos(String id) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw == null || !cw.created || cw.destroyed || cw.handle == 0L) return null;
+        int[] px = new int[1], py = new int[1];
+        GLFW.glfwGetWindowPos(cw.handle, px, py);
+        return new int[]{px[0], py[0]};
+    }
+
+    /** 显示源最近一帧捕获内容尺寸（hud=HUD 区域；inventory/pause/custom=界面层，cropToContent
+     *  开启时为内容包围盒裁剪后尺寸）。无窗口或未捕获到时返回 null。AWA 窗口尺寸自适应用。 */
+    public int[] getContentSize(String id) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw == null) return null;
+        if ("hud".equals(cw.displaySource)) {
+            return (cw.hudCaptureW > 0 && cw.hudCaptureH > 0) ? new int[]{cw.hudCaptureW, cw.hudCaptureH} : null;
+        }
+        return (cw.screenCaptureW > 0 && cw.screenCaptureH > 0) ? new int[]{cw.screenCaptureW, cw.screenCaptureH} : null;
+    }
+
+    /** AWA：world 源画面中心叠加反色十字准星（仅 displaySource="world" 时生效）。 */
+    public void setWindowCrosshair(String id, boolean on) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.crosshairOverlay = on;
+    }
+
+    /** AWA：界面层捕获按内容包围盒裁剪（仅 inventory/pause/custom 源生效）。 */
+    public void setWindowCropToContent(String id, boolean on) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.cropToContent = on;
+    }
+
+    /** 设置窗口点击不抢焦点：已创建则立即生效，未创建则在 create() 时应用（仅 Windows）。 */
+    public void setNoActivate(String id, boolean on) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw == null || cw.noActivate == on) return;
+        cw.noActivate = on;
+        if (cw.created && !cw.destroyed && cw.handle != 0L) {
+            TaskbarGroupHelper.setNoActivate(cw.handle, on);
+        }
+    }
+
+    /** 设置窗口置顶：窗口未创建则在 create() 时用 GLFW_FLOATING hint 应用；
+     *  已创建则走 Win32 SetWindowPos(HWND_TOPMOST) 运行时切换（GLFW 3.5 起 FLOATING 是 hint-only）。
+     *  跨线程安全：volatile 字段写 + Win32 API（非 GLFW 上下文操作）。 */
+    public void setAlwaysOnTop(String id, boolean onTop) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw == null || cw.alwaysOnTop == onTop) return;
+        cw.alwaysOnTop = onTop;
+        if (cw.created && !cw.destroyed && cw.handle != 0L) {
+            // GLFW 3.5 起 GLFW_FLOATING 是 hint-only，不能 glfwSetWindowAttrib 运行时改，
+            // 走 Win32 SetWindowPos(HWND_TOPMOST/NOTOPMOST)。
+            TaskbarGroupHelper.setTopMost(cw.handle, onTop);
+        }
     }
 
     /** 关闭窗口（仅 closable=true 或主动调用时；主动调用总是允许）。
@@ -2139,6 +2498,13 @@ public class SecondWindowManager {
             // V3.36 待分组：主线程代做 AUMID+图标（任务栏独立分组/同组堆叠）
             if (cw.pendingTaskbarGroup != null) {
                 cw.applyTaskbarGroup();
+            }
+            // V3.41 待媒体 resize：窗口尺寸跟随图片/视频分辨率（限 1600x900 防屏占满）
+            if (cw.mediaResizePending) {
+                cw.mediaResizePending = false;
+                int mw = Math.min(Math.max(1, cw.mediaW), 1600);
+                int mh = Math.min(Math.max(1, cw.mediaH), 900);
+                cw.resize(mw, mh);
             }
             // 若用户通过 × 关闭（destroy() 已被 close callback 调过），从 map 移除
             if (!cw.created) windows.remove(cw.id);

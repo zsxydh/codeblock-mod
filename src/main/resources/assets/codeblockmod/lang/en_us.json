@@ -3,6 +3,9 @@
   "item.codeblockmod.code_block": "Code Block",
   "key.codeblockmod.blockly_editor": "Open Blockly Editor",
   "item.codeblockmod.trick": "You Got Tricked",
+  "item.codeblockmod.notouchme": "Don't Touch Me",
   "advancement.codeblockmod.trick.title": "You Got Tricked",
-  "advancement.codeblockmod.trick.description": "You thought you mined the Code Block... it just hid."
+  "advancement.codeblockmod.trick.description": "You thought you mined the Code Block... it just hid.",
+  "advancement.codeblockmod.awa.title": "Don't Touch Me.",
+  "advancement.codeblockmod.awa.description": "Tried to open the small-window config while AWA mode was active."
 }

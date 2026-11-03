@@ -13,6 +13,8 @@ import java.util.stream.Stream;
  * - 多人模式：<config>/codeblock/res/program/（固定位置，客户端传文件到此）
  * - res/media  ：存放媒体文件（mp3/wav/ogg 等），playAudio 从这里取
  * - res/icons  ：存放小窗口/任务栏分组图标（png/jpg 等），任务栏分组积木的相对路径从这里解析
+ * - res/pictures：存放自定义图片（png/jpg 等，「显示图片」从这里取，窗口尺寸自动跟随图片分辨率）
+ * - res/videos ：存放自定义视频（mp4/H.264，「播放视频」从这里取，JCodec 解码，窗口尺寸自动跟随视频分辨率）
  */
 public final class CodeBlockPaths {
     // 世界存档根目录（<saves>/<level>），由 CodeBlockMod 在世界加载时设置。
@@ -41,6 +43,14 @@ public final class CodeBlockPaths {
             Files.createDirectories(iconsDir());
         } catch (Exception ignored) {
         }
+        try {
+            Files.createDirectories(picturesDir());
+        } catch (Exception ignored) {
+        }
+        try {
+            Files.createDirectories(videosDir());
+        } catch (Exception ignored) {
+        }
         migrateOldPrograms();
     }
 
@@ -58,6 +68,14 @@ public final class CodeBlockPaths {
         }
         try {
             Files.createDirectories(iconsDir());
+        } catch (Exception ignored) {
+        }
+        try {
+            Files.createDirectories(picturesDir());
+        } catch (Exception ignored) {
+        }
+        try {
+            Files.createDirectories(videosDir());
         } catch (Exception ignored) {
         }
         migrateOldPrograms();
@@ -81,6 +99,16 @@ public final class CodeBlockPaths {
     /** V3.37 图标目录：<存档>/res/icons（png/jpg 等，任务栏分组相对路径从这里解析；与 program/media 同级） */
     public static Path iconsDir() {
         return root().resolve("res").resolve("icons");
+    }
+
+    /** V3.41 图片目录：<存档>/res/pictures（png/jpg/gif/bmp，「显示图片」相对路径从这里解析） */
+    public static Path picturesDir() {
+        return root().resolve("res").resolve("pictures");
+    }
+
+    /** V3.41 视频目录：<存档>/res/videos（mp4/H.264，「播放视频」相对路径从这里解析） */
+    public static Path videosDir() {
+        return root().resolve("res").resolve("videos");
     }
 
     /** 仅放 .class（路径 B，外部 IDE 编译产物） */

@@ -1,0 +1,12 @@
+{
+  "block.codeblockmod.code_block": "Блок кода",
+  "item.codeblockmod.code_block": "Блок кода",
+  "key.codeblockmod.blockly_editor": "Открыть блочный редактор",
+  "key.codeblockmod.run": "Запустить блок кода вручную",
+  "item.codeblockmod.trick": "Тебя обманули",
+  "item.codeblockmod.notouchme": "Не трогай меня",
+  "advancement.codeblockmod.trick.title": "Тебя обманули",
+  "advancement.codeblockmod.trick.description": "Да?",
+  "advancement.codeblockmod.awa.title": "Не трогай меня.",
+  "advancement.codeblockmod.awa.description": "Попытка открыть настройки окон в режиме AWA."
+}

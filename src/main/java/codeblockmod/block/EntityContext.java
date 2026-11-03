@@ -1260,6 +1260,18 @@ public class EntityContext implements CodeContext {
     }
 
     @Override
+    public void setWindowPicture(String id, String pictureName) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowPicture(id, pictureName);
+    }
+
+    @Override
+    public void setWindowVideo(String id, String videoName, boolean loop) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.setSecondWindowVideo(id, videoName, loop);
+    }
+
+    @Override
     public boolean hasF3Content() {
         checkInterrupted();
         return codeblockmod.client.CodeBlockModClient.hasF3Content();

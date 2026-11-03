@@ -1,0 +1,12 @@
+{
+  "block.codeblockmod.code_block": "Bloc de code",
+  "item.codeblockmod.code_block": "Bloc de code",
+  "key.codeblockmod.blockly_editor": "Ouvrir l'éditeur visuel",
+  "key.codeblockmod.run": "Exécuter le bloc de code manuellement",
+  "item.codeblockmod.trick": "Tu t'es fait avoir",
+  "item.codeblockmod.notouchme": "Ne me touche pas",
+  "advancement.codeblockmod.trick.title": "Tu t'es fait avoir",
+  "advancement.codeblockmod.trick.description": "Vraiment ?",
+  "advancement.codeblockmod.awa.title": "Ne me touche pas.",
+  "advancement.codeblockmod.awa.description": "Tentative d'ouverture des paramètres de fenêtres en mode AWA."
+}

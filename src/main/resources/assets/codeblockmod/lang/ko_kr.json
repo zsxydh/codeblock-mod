@@ -1,0 +1,12 @@
+{
+  "block.codeblockmod.code_block": "코드 블록",
+  "item.codeblockmod.code_block": "코드 블록",
+  "key.codeblockmod.blockly_editor": "블록 편집기 열기",
+  "key.codeblockmod.run": "코드 블록 수동 실행",
+  "item.codeblockmod.trick": "속았다",
+  "item.codeblockmod.notouchme": "만지지 마",
+  "advancement.codeblockmod.trick.title": "속았다",
+  "advancement.codeblockmod.trick.description": "그런가요?",
+  "advancement.codeblockmod.awa.title": "만지지 마.",
+  "advancement.codeblockmod.awa.description": "AWA 모드에서 창 설정을 열려고 했습니다."
+}

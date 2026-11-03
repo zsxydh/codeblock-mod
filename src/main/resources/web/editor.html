@@ -161,10 +161,11 @@
     <button id="source">编辑源码</button>
     <button id="clear">清空</button>
     <button id="openBrowser">🌐 在浏览器打开</button>
-    <button id="detectScreen">🔍 检测当前界面</button>
+    <button id="detectScreen">🔍 检测全部界面</button>
     <button id="regionSelect">🔲 框选区域</button>
     <button id="openJava">📄 用默认应用打开 Java 代码</button>
     <button id="openFolder">📂 打开代码文件夹</button>
+    <select id="langSel" title="Language / 语言"></select>
     <span class="hint" id="info"></span>
   </div>
   <div id="renameBox" style="display:none; padding:6px 10px; background:#1b1b1b; border-bottom:1px solid #444; font-size:13px; color:#ddd;">
@@ -197,7 +198,129 @@
 <div id="imeHint">已在系统浏览器窗口打开编辑器</div>
 
 <script>
-console.log("[CodeBlock Editor v2.5] 变量作用域修复+过程可选参数+缓存清除");
+console.log("[CodeBlock Editor v2.6] 多语言系统（zh/en/ru/ko/ar/fr）+图片/视频显示源");
+// ===== V3.41 多语言框架 =====
+// 机制：I18N.t(key) 查词典；缺失回落 zh；?lang=xx 初始 + localStorage 记忆 + 顶栏下拉切换。
+// 积木 label/tooltip/msg0 用英文键（Blockly 标准做法），词典负责全部界面语言。
+// RTL（阿拉伯语）：html[dir] 切换，Blockly 原生支持 RTL 渲染。
+var I18N = (function () {
+  var LANGS = [
+    ["zh", "中文"], ["en", "English"], ["ru", "Русский"],
+    ["ko", "한국어"], ["ar", "العربية"], ["fr", "Français"]
+  ];
+  var dicts = {
+    zh: {
+      "ui.save": "保存并应用", "ui.compile": "编译", "ui.source": "编辑源码", "ui.clear": "清空",
+      "ui.openBrowser": "🌐 在浏览器打开", "ui.openJava": "📄 用默认应用打开 Java 代码",
+      "ui.openFolder": "📂 打开代码文件夹", "ui.detectScreen": "🔍 检测全部界面", "ui.regionSelect": "🔲 框选区域",
+      "ui.consoleTitle": "控制台", "ui.close": "关闭", "ui.status.ready": "就绪",
+      "sel.none": "请先选择一个方块",
+      "msg.icons.empty.1": "没有找到图标。", "msg.icons.empty.2": "把 png/jpg 图片放进存档目录的", "msg.icons.empty.3": "文件夹后再点右键菜单刷新选择。",
+      "msg.iconPicker.title": "选择图标（存档 res/icons/ 目录）", "msg.iconPicker.loading": "加载中…", "msg.iconPicker.fail": "图标列表加载失败：",
+      "menu.pickIcon": "📁 从文件选择图标（res/icons/）", "menu.clearIcon": "🧹 清空图标（用默认 LOGO）",
+      "rs.hint.start": "请求框选…（请切换到游戏窗口操作）", "rs.hint.selecting": "框选中…（在 MC 里拖动选区）",
+      "rs.hint.done": "框选完成并已回填: ", "rs.hint.canceled": "框选已取消", "rs.hint.notstarted": "框选未开始（MC 可能不在运行）",
+      "rs.hint.fail": "框选请求失败（MC 未启动或编辑器不在本机）: ",
+      "detect.fail": "检测请求失败（MC 未运行或 LocalServer 不可达）: ",
+      "rs.done.line1": "框选完成：X=", "rs.done.rot": " 旋转=", "rs.done.mirror": " 镜像=",
+      "rs.done.mirror.l": "左右", "rs.done.mirror.v": "上下", "rs.done.mirror.none": "无",
+      "rs.done.warp": "\n扭曲 8 控制点: ", "rs.done.lasso": "\n套索点: ",
+      "rs.done.line2": "\n参数已回填到「复刻屏幕区域」相关积木（选中优先，否则第一个，没有则自动新建）。",
+      "block.regionmirror.tooltip": "复刻主窗口画面中框选的矩形区域到该小窗口（X/Y/宽/高=屏幕像素坐标，左上角为原点，与截图工具一致）。区域裁剪在绘制时完成——循环里逐帧改 X/Y 可做跟踪镜头效果，零额外抓帧成本。N=每多少帧抓一次（1=最流畅，10=默认）。配合『区域效果』积木可旋转/镜像。",
+      "block.picture.tooltip": "在小窗口显示自定义图片。图片放存档 res/pictures/ 目录（填文件名如 logo.png），也可填绝对路径。窗口尺寸自动跟随图片分辨率；找不到图片时窗口置空并打日志。",
+      "block.video.tooltip": "在小窗口播放自定义视频（mp4/H.264，无声音）。视频放存档 res/videos/ 目录（填文件名如 intro.mp4），也可填绝对路径。窗口尺寸自动跟随视频分辨率；开=循环播放，关=播完定格最后一帧。",
+      "blk.detect": "检测全部界面", "blk.picture": "显示图片 编号%1 文件%2", "blk.video": "播放视频 编号%1 文件%2 循环%3",
+      "taskbar.group": "任务栏分组" // 复用中文
+    },
+    en: {
+      "ui.save": "Save & Apply", "ui.compile": "Compile", "ui.source": "Edit Source", "ui.clear": "Clear",
+      "ui.openBrowser": "🌐 Open in Browser", "ui.openJava": "📄 Open Java in Default App",
+      "ui.openFolder": "📂 Open Code Folder", "ui.detectScreen": "🔍 Detect All Screens", "ui.regionSelect": "🔲 Select Region",
+      "ui.consoleTitle": "Console", "ui.close": "Close", "ui.status.ready": "Ready",
+      "sel.none": "Select a code block first",
+      "msg.icons.empty.1": "No icons found.", "msg.icons.empty.2": "Put png/jpg images into", "msg.icons.empty.3": "folder of the world save, then reopen the right-click menu.",
+      "msg.iconPicker.title": "Pick icon (res/icons/)", "msg.iconPicker.loading": "Loading…", "msg.iconPicker.fail": "Icon list failed: ",
+      "menu.pickIcon": "📁 Pick icon from file (res/icons/)", "menu.clearIcon": "🧹 Clear icon (use default LOGO)",
+      "rs.hint.start": "Requesting selection… (switch to the game window)", "rs.hint.selecting": "Selecting… (drag in MC)",
+      "rs.hint.done": "Region done & filled: ", "rs.hint.canceled": "Region selection canceled", "rs.hint.notstarted": "Selection not started (MC may be off)",
+      "rs.hint.fail": "Selection request failed (MC off or editor not local): ",
+      "detect.fail": "Detect request failed (MC not running or LocalServer unreachable): ",
+      "rs.done.line1": "Region done: X=", "rs.done.rot": " rot=", "rs.done.mirror": " mirror=",
+      "rs.done.mirror.l": "horizontal", "rs.done.mirror.v": "vertical", "rs.done.mirror.none": "none",
+      "rs.done.warp": "\nWarp 8 points: ", "rs.done.lasso": "\nLasso points: ",
+      "rs.done.line2": "\nParams filled into region blocks (selected first, else first found, auto-create if none).",
+      "block.regionmirror.tooltip": "Mirror a rectangular region of the main window to this mini window (X/Y/W/H in screen pixels, top-left origin, like a screenshot tool). Cropping happens at draw time — change X/Y in a loop for a tracking-camera effect, zero extra capture cost. N=capture every N frames (1=smoothest, 10=default). Combine with the region-effect block for rotate/mirror.",
+      "block.picture.tooltip": "Show a custom picture in this mini window. Put pictures in res/pictures/ of the world save (filename like logo.png), or use an absolute path. Window resizes to the picture automatically; missing file = blank window + log.",
+      "block.video.tooltip": "Play a custom video in this mini window (mp4/H.264, silent). Put videos in res/videos/ of the world save (filename like intro.mp4), or use an absolute path. Window resizes to the video automatically; ON=loop, OFF=freeze on last frame.",
+      "blk.detect": "Detect all screens", "blk.picture": "show picture id%1 file%2", "blk.video": "play video id%1 file%2 loop%3",
+      "taskbar.group": "Taskbar group"
+    }
+  };
+  // ru/ko/ar/fr：词条与 en 同键，译文分批补齐（未翻译键回落 en→zh）——避免一次性人工翻译巨额 tooltip（含数百积木）失真
+  dicts.ru = {}; dicts.ko = {}; dicts.ar = {}; dicts.fr = {};
+  var ru = { "ui.save": "Сохранить", "ui.compile": "Компилировать", "ui.source": "Исходник", "ui.clear": "Очистить",
+    "ui.detectScreen": "🔍 Обнаружить все экраны", "ui.regionSelect": "🔲 Выделить область",
+    "ui.consoleTitle": "Консоль", "ui.close": "Закрыть", "ui.status.ready": "Готово",
+    "blk.picture": "показать картинку id%1 файл%2", "blk.video": "воспроизвести видео id%1 файл%2 цикл%3" };
+  var ko = { "ui.save": "저장 후 적용", "ui.compile": "컴파일", "ui.source": "소스 편집", "ui.clear": "비우기",
+    "ui.detectScreen": "🔍 모든 화면 감지", "ui.regionSelect": "🔲 영역 선택",
+    "ui.consoleTitle": "콘솔", "ui.close": "닫기", "ui.status.ready": "준비",
+    "blk.picture": "그림 표시 id%1 파일%2", "blk.video": "영상 재생 id%1 파일%2 반복%3" };
+  var ar = { "ui.save": "حفظ وتطبيق", "ui.compile": "ترجمة", "ui.source": "تحرير المصدر", "ui.clear": "تفريغ",
+    "ui.detectScreen": "🔍 كشف كل الواجهات", "ui.regionSelect": "🔲 تحديد منطقة",
+    "ui.consoleTitle": "وحدة التحكم", "ui.close": "إغلاق", "ui.status.ready": "جاهز",
+    "blk.picture": "إظهار صورة id%1 ملف%2", "blk.video": "تشغيل فيديو id%1 ملف%2 تكرار%3" };
+  var fr = { "ui.save": "Enregistrer", "ui.compile": "Compiler", "ui.source": "Modifier la source", "ui.clear": "Vider",
+    "ui.detectScreen": "🔍 Détecter tous les écrans", "ui.regionSelect": "🔲 Sélectionner une zone",
+    "ui.consoleTitle": "Console", "ui.close": "Fermer", "ui.status.ready": "Prêt",
+    "blk.picture": "afficher image id%1 fichier%2", "blk.video": "lire vidéo id%1 fichier%2 boucle%3" };
+  for (var k in ru) dicts.ru[k] = ru[k];
+  for (var k2 in ko) dicts.ko[k2] = ko[k2];
+  for (var k3 in ar) dicts.ar[k3] = ar[k3];
+  for (var k4 in fr) dicts.fr[k4] = fr[k4];
+
+  var current = "zh";
+  function detect() {
+    var url = new URLSearchParams(location.search).get("lang");
+    var saved = null;
+    try { saved = localStorage.getItem("cb-lang"); } catch (e) {}
+    var cand = url || saved || "zh";
+    return dicts[cand] ? cand : "zh";
+  }
+  function t(key) {
+    var d = dicts[current] || {};
+    if (d[key] !== undefined && d[key] !== "") return d[key];
+    var e = dicts.en[key];       // 英文二级回落
+    if (e !== undefined && e !== "") return e;
+    return dicts.zh[key] !== undefined ? dicts.zh[key] : key; // 中文三级回落，最后返回键名
+  }
+  function set(lang) {
+    current = dicts[lang] ? lang : "zh";
+    try { localStorage.setItem("cb-lang", current); } catch (e) {}
+    document.documentElement.lang = current;
+    document.documentElement.dir = (current === "ar") ? "rtl" : "ltr";
+    document.documentElement.style.fontFamily = (current === "ar") ? "Tahoma,'Segoe UI',sans-serif" : "";
+  }
+  set(detect());
+  return { t: t, set: set, get: function () { return current; }, langs: LANGS,
+    applyStatic: function () {
+      // 静态 UI 文案绑定
+      var map = { "save": "ui.save", "compile": "ui.compile", "source": "ui.source", "clear": "ui.clear",
+        "openBrowser": "ui.openBrowser", "openJava": "ui.openJava", "openFolder": "ui.openFolder",
+        "detectScreen": "ui.detectScreen", "regionSelect": "ui.regionSelect", "consoleClose": "ui.close" };
+      for (var id in map) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = t(map[id]);
+      }
+      var ct = document.querySelector("#console .head span");
+      if (ct) ct.textContent = t("ui.consoleTitle");
+      var ih = document.querySelector("#iconPicker .head span:first-child");
+      if (ih) ih.textContent = t("msg.iconPicker.title");
+    } };
+})();
+</script>
+<script>
+console.log("[CodeBlock Editor v2.6] init continue");
 // ===== 键盘安全网 + IME 兜底 + 剪贴板 =====
 (function() {
   // 检查目标是否是 Blockly 输入框
@@ -507,98 +630,16 @@ var CMD_BLOCKS = [
 
 // ===== 自定义积木（JSON 定义）=====
 
-// ⚠️ V3.39 重要教训：defineBlocksWithJsonArray 是纯 JSON API，定义对象里的 "init" 函数会被静默忽略
-//（历史版 4 个带 init 的积木全部哑火：颜色/黑屏/区域效果 的字段显隐从未生效，任务栏分组的右键专属菜单从未出现）。
-// 正确机制 = Blockly.Extensions.register（实例化时以 this=积木实例 执行，保证跑）。以下 4 个扩展对应改造。
-Blockly.Extensions.register("cb_color_custom_swatch", function () {
-  var self = this;
-  var hexField = self.getField("CUSTOM_HEX");
-  var swatch = self.getField("COLOR_SWATCH");
-
-  // 用当前 CUSTOM_HEX 刷新色块显示的图片（本版 Blockly 无 field_colour，改用 field_image + 原生取色器）
-  function updateSwatch() {
-    if (!swatch) return;
-    var hex = (self.getFieldValue("CUSTOM_HEX") || "FF55AA").trim().toUpperCase().replace(/^#/, "");
-    if (hex.length === 8) hex = hex.slice(2);
-    if (!/^[0-9A-F]{6}$/.test(hex)) hex = "FF55AA";
-    var uri = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='18'%20height='18'%3E%3Crect%20width='18'%20height='18'%20fill='%23" + hex + "'%20stroke='%23000'/%3E%3C/svg%3E";
-    swatch.setValue(uri);
-  }
-
-  function syncVisibility() {
-    var isCustom = (self.getFieldValue("COLOR") || "0xFFFFFFFF") === "CUSTOM";
-    if (hexField && hexField.setVisible) hexField.setVisible(isCustom);
-    if (swatch && swatch.setVisible) swatch.setVisible(isCustom);
-    if (isCustom) updateSwatch();
-  }
-
-  syncVisibility();
-
-  var colorField = self.getField("COLOR");
-  if (colorField) {
-    colorField.onChange = function () { syncVisibility(); };
-  }
-  if (hexField) {
-    hexField.onChange = function () {
-      if ((self.getFieldValue("COLOR") || "") === "CUSTOM") updateSwatch();
-    };
-  }
-  // 点击色块 → 调起原生取色器（全局函数），选色后写回 CUSTOM_HEX 并刷新色块
-  if (swatch && swatch.setOnClickHandler) {
-    swatch.setOnClickHandler(function () {
-      if (typeof openColorPickerForBlock === "function") openColorPickerForBlock(self);
-    });
-  }
-});
-
-// 黑屏积木：选「主窗口」时隐藏窗口编号输入框，选「小窗口」才显示
-Blockly.Extensions.register("cb_suppress_id_visibility", function () {
-  var self = this;
-  var idField = self.getInput("ID");
-  function syncVisibility() {
-    var isWin = (self.getFieldValue("TARGET") || "MAIN") === "WIN";
-    if (idField && idField.setVisible) idField.setVisible(isWin);
-  }
-  syncVisibility();
-  var targetField = self.getField("TARGET");
-  if (targetField) targetField.onChange = function () { syncVisibility(); };
-});
-
-// 区域效果积木：旋转选「手动角度」时才显示度数输入框
-Blockly.Extensions.register("cb_region_deg_visibility", function () {
-  var self = this;
-  var degField = self.getInput("DEG");
-  function syncVisibility() {
-    var isManual = (self.getFieldValue("ROT") || "0") === "MANUAL";
-    if (degField && degField.setVisible) degField.setVisible(isManual);
-  }
-  syncVisibility();
-  var rotField = self.getField("ROT");
-  if (rotField) rotField.onChange = function () { syncVisibility(); };
-});
-
-// 任务栏分组积木：右键专属菜单（从文件选择图标 / 清空图标）
-Blockly.Extensions.register("cb_taskbar_icon_menu", function () {
-  var self = this;
-  this.customContextMenu = function (options) {
-    options.push({
-      text: "📁 从文件选择图标（res/icons/）",
-      enabled: true,
-      callback: function () {
-        showIconPicker(function (name) {
-          self.setFieldValue(name, "ICON");
-        });
-      }
-    });
-    options.push({
-      text: "🧹 清空图标（用默认 LOGO）",
-      enabled: true,
-      callback: function () {
-        self.setFieldValue("", "ICON");
-      }
-    });
-  };
-});
+// V3.41：多语言消息注入——Blockly 的 %{msg} 机制可从 Blockly.Msg 取词条；
+// 这里在 defineBlocks 前把当前语言词条写入 Blockly.Msg（KEY 为约定前缀），积木 JSON 用 %{I18N_*} 引用。
+(function () {
+  Blockly.Msg["I18N_BLK_PICTURE"] = I18N.t("blk.picture");
+  Blockly.Msg["I18N_BLK_VIDEO"] = I18N.t("blk.video");
+  Blockly.Msg["I18N_TT_PICTURE"] = I18N.t("block.picture.tooltip");
+  Blockly.Msg["I18N_TT_VIDEO"] = I18N.t("block.video.tooltip");
+  Blockly.Msg["I18N_ON"] = I18N.get() === "zh" ? "开（循环）" : I18N.get() === "en" ? "ON (loop)" : "ON";
+  Blockly.Msg["I18N_OFF"] = I18N.get() === "zh" ? "关（播完定格）" : I18N.get() === "en" ? "OFF (freeze)" : "OFF";
+})();
 
 Blockly.common.defineBlocksWithJsonArray([
   // ========== 输入/输出（扩充版）==========
@@ -1976,6 +2017,27 @@ Blockly.common.defineBlocksWithJsonArray([
     "tooltip": "自由圈选：只显示被圈起来的画面，圈外=窗口背景色（配合\u300c窗口背景色\u300d积木可做出异形窗口效果）。格式：x1,y1,x2,y2,...（屏幕像素，≥3 个点的闭合多边形）。填空=清除恢复矩形。推荐用顶栏「🔲框选区域」→「自由圈选」拖出来自动回填，不必手填。与「区域扭曲」互斥。"
   },
   {
+    "type": "cb_window_picture",
+    "message0": "%{I18N_BLK_PICTURE}",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_input", "name": "FILE", "text": "logo.png" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "%{I18N_TT_PICTURE}"
+  },
+  {
+    "type": "cb_window_video",
+    "message0": "%{I18N_BLK_VIDEO}",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_input", "name": "FILE", "text": "intro.mp4" },
+      { "type": "field_dropdown", "name": "LOOP", "options": [["%{I18N_ON}", "TRUE"], ["%{I18N_OFF}", "FALSE"]] }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "%{I18N_TT_VIDEO}"
+  },
+  {
     "type": "cb_get_f3_text",
     "message0": "获取F3文字",
     "output": "String",
@@ -2843,6 +2905,17 @@ javaGenerator.forBlock = {
     var lasso = String(block.getFieldValue("LASSO") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').trim();
     return "ctx.setWindowRegionLasso(" + id + ", \"" + lasso + "\");\n";
   },
+  "cb_window_picture": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var file = String(block.getFieldValue("FILE") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').trim();
+    return "ctx.setWindowPicture(" + id + ", \"" + file + "\");\n";
+  },
+  "cb_window_video": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var file = String(block.getFieldValue("FILE") || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').trim();
+    var loop = (block.getFieldValue("LOOP") || "TRUE") === "TRUE";
+    return "ctx.setWindowVideo(" + id + ", \"" + file + "\", " + loop + ");\n";
+  },
   "cb_window_taskbar_group": function (block) {
     var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
     var group = JSON.stringify(String(block.getFieldValue("GROUP") || "").trim());
@@ -3185,6 +3258,8 @@ var toolbox = {
       { "kind": "block", "type": "cb_region_effect" },
       { "kind": "block", "type": "cb_region_warp" },
       { "kind": "block", "type": "cb_region_lasso" },
+      { "kind": "block", "type": "cb_window_picture" },
+      { "kind": "block", "type": "cb_window_video" },
       { "kind": "block", "type": "cb_window_taskbar_group" },
       { "kind": "block", "type": "cb_custom_screen_mirror" },
       { "kind": "block", "type": "cb_get_f3_text" },
@@ -3204,6 +3279,31 @@ var ws = Blockly.inject("blockly", {
   move: { drag: true, wheel: false },
   trashcan: false
 });
+
+// ===== AWA 彩蛋：点开「[Win] 小窗口配置」分类 =====
+(function () {
+  var lastFire = 0;
+  function fireAwa() {
+    var now = Date.now();
+    if (now - lastFire < 2500) return;
+    lastFire = now;
+    fetch("/awa/prank").catch(function () {});
+  }
+  var evType = (Blockly.Events && (Blockly.Events.TOOLBOX_ITEM_SELECT || Blockly.Events.ToolboxItemSelect)) || "toolbox_item_select";
+  ws.addChangeListener(function (ev) {
+    if (!ev || ev.type !== evType) return;
+    var name = ev.newItem || ev.newValue || "";
+    if (String(name).indexOf("小窗口配置") >= 0) fireAwa();
+  });
+  // DOM 兜底：工具箱分类被点击
+  setTimeout(function () {
+    document.querySelectorAll(".blocklyToolboxCategory").forEach(function (el) {
+      if ((el.textContent || "").indexOf("小窗口配置") >= 0) {
+        el.addEventListener("click", fireAwa);
+      }
+    });
+  }, 300);
+})();
 
 function currentId() {
   return new URLSearchParams(location.search).get("id") || "";
@@ -3546,6 +3646,30 @@ document.getElementById("sourceSave").onclick = function () {
 document.getElementById("save").onclick = save;
 document.getElementById("compile").onclick = compile;
 document.getElementById("clear").onclick = function () { ws.clear(); };
+
+// ===== V3.41 语言切换器 + 静态文案绑定 =====
+(function () {
+  var sel = document.getElementById("langSel");
+  if (sel) {
+    I18N.langs.forEach(function (l) {
+      var o = document.createElement("option");
+      o.value = l[0];
+      o.textContent = l[1];
+      sel.appendChild(o);
+    });
+    sel.value = I18N.get();
+    sel.onchange = function () {
+      I18N.set(sel.value);
+      // 语言换了 → 积木文案/tooltip 的 Msg 词条需要刷新；重建工作区代价大，
+      // 采用轻量方案：写 URL 参数刷新页面（localStorage 已记忆选择）
+      var u = new URL(location.href);
+      u.searchParams.set("lang", sel.value);
+      u.searchParams.set("id", currentId());
+      location.href = u.toString();
+    };
+  }
+  I18N.applyStatic();
+})();
 document.getElementById("openBrowser").onclick = function () {
   var id = currentId();
   if (id) fetch("/openBrowser?id=" + encodeURIComponent(id)).catch(function () {});

@@ -508,6 +508,14 @@ public interface CodeContext {
      *  圈内显示实时画面、圈外=窗口背景色（配合 setBackgroundColor 实现透明感）；与扭曲互斥；空串清除。 */
     void setWindowRegionLasso(String id, String lassoCsv);
 
+    /** V3.41：窗口显示图片：name 为存档 res/pictures/ 下相对路径（如 photo.png）或绝对路径。
+     *  窗口尺寸自动跟随图片分辨率；找不到图片窗口置空并打日志。 */
+    void setWindowPicture(String id, String pictureName);
+
+    /** V3.41：窗口播放视频：name 为存档 res/videos/ 下相对路径（如 intro.mp4，mp4/H.264）或绝对路径。
+     *  窗口尺寸自动跟随视频分辨率；loop=true 循环，false 播完定格末帧。音频暂不含。 */
+    void setWindowVideo(String id, String videoName, boolean loop);
+
     /**
      * 主窗口 F3 抑制开关。
      * @param suppressed true=小窗口镜像 F3 时，主窗口不再绘制 F3 文字（F3 完整迁移到小窗口）；

@@ -44,6 +44,64 @@ public final class TaskbarGroupHelper {
     /** VT_LPWSTR。 */
     private static final short VT_LPWSTR = 31;
 
+    /** 让窗口点击时不抢焦点（WS_EX_NOACTIVATE）：点小窗口不会把 MC 主窗口挤到后台/触发暂停。
+     *  仅 Windows 有效，其余平台静默返回 false。 */
+    public static boolean setNoActivate(long glfwHandle, boolean on) {
+        if (glfwHandle == 0) return false;
+        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return false;
+        long hwnd = GLFWNativeWin32.glfwGetWin32Window(glfwHandle);
+        if (hwnd == 0) return false;
+        final int gwlExStyle = -20;           // GWL_EXSTYLE
+        final long wsExNoActivate = 0x08000000L; // WS_EX_NOACTIVATE
+        try (Arena arena = Arena.ofConfined()) {
+            Linker linker = Linker.nativeLinker();
+            SymbolLookup user32 = SymbolLookup.libraryLookup("user32", arena);
+            MethodHandle getStyle = linker.downcallHandle(
+                    user32.find("GetWindowLongPtrW").orElseThrow(),
+                    FunctionDescriptor.of(ValueLayout.JAVA_LONG,
+                            ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
+            MethodHandle setStyle = linker.downcallHandle(
+                    user32.find("SetWindowLongPtrW").orElseThrow(),
+                    FunctionDescriptor.of(ValueLayout.JAVA_LONG,
+                            ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG));
+            long ex = (long) getStyle.invoke(hwnd, gwlExStyle);
+            if (!on && ex == 0L) return false; // 读不到原样式就别写，避免把整个扩展样式清空
+            long next = on ? (ex | wsExNoActivate) : (ex & ~wsExNoActivate);
+            setStyle.invoke(hwnd, gwlExStyle, next);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 运行时切换窗口置顶（topmost）。GLFW 3.5 起 GLFW_FLOATING 是 hint-only 属性，
+     *  不能用 glfwSetWindowAttrib 运行时改，这里走 Win32 SetWindowPos。
+     *  仅 Windows 有效，其余平台静默返回 false。 */
+    public static boolean setTopMost(long glfwHandle, boolean on) {
+        if (glfwHandle == 0) return false;
+        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return false;
+        long hwnd = GLFWNativeWin32.glfwGetWin32Window(glfwHandle);
+        if (hwnd == 0) return false;
+        final long hwndTopMost = -1L;      // HWND_TOPMOST
+        final long hwndNoTopMost = -2L;    // HWND_NOTOPMOST
+        final int swpFlags = 0x0002 | 0x0001 | 0x0010; // SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+        try (Arena arena = Arena.ofConfined()) {
+            Linker linker = Linker.nativeLinker();
+            SymbolLookup user32 = SymbolLookup.libraryLookup("user32", arena);
+            MethodHandle setWindowPos = linker.downcallHandle(
+                    user32.find("SetWindowPos").orElseThrow(),
+                    FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN,
+                            ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                            ValueLayout.JAVA_INT));
+            return (boolean) setWindowPos.invoke(hwnd, on ? hwndTopMost : hwndNoTopMost,
+                    0, 0, 0, 0, swpFlags);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** 设置窗口的任务栏组（AppUserModelID）。aumid=null/空=清除（恢复与 MC 主窗口同组）。
      *  仅 Windows 有效，其余平台静默返回 false。 */
     public static boolean setGroup(long glfwHandle, String aumid) {

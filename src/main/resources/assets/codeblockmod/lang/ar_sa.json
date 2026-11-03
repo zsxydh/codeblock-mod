@@ -1,0 +1,12 @@
+{
+  "block.codeblockmod.code_block": "كتلة الشيفرة",
+  "item.codeblockmod.code_block": "كتلة الشيفرة",
+  "key.codeblockmod.blockly_editor": "فتح المحرر المرئي",
+  "key.codeblockmod.run": "تشغيل كتلة الشيفرة يدويًا",
+  "item.codeblockmod.trick": "لقد خُدعت",
+  "item.codeblockmod.notouchme": "لا تلمسني",
+  "advancement.codeblockmod.trick.title": "لقد خُدعت",
+  "advancement.codeblockmod.trick.description": "حقًا؟",
+  "advancement.codeblockmod.awa.title": "لا تلمسني.",
+  "advancement.codeblockmod.awa.description": "محاولة فتح إعدادات النوافذ في وضع AWA."
+}

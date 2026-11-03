@@ -37,6 +37,13 @@ public class RenamePacket {
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** C2S：请求服务端授予 AWA 彩蛋成就「不要碰我。」（无字段）。 */
+    public record AwaAwardPayload() implements CustomPacketPayload {
+        public static final Type<AwaAwardPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("codeblockmod", "awa_award"));
+        public static final StreamCodec<FriendlyByteBuf, AwaAwardPayload> CODEC = StreamCodec.unit(new AwaAwardPayload());
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     /**
      * C2S：把客户端本地的代码文件内容同步到服务端，并请求服务端编译。
      * code 用大上限的 UTF-8 编解码（默认 STRING_UTF8 上限 32767 字节，放不下较大的 .java）。
@@ -68,6 +75,15 @@ public class RenamePacket {
         ClientPlayNetworking.send(new RemoteCompilePayload(blockId, code));
     }
 
+    /** 请求服务端授予 AWA 彩蛋成就。 */
+    public static void sendAwaAward() {
+        try {
+            ClientPlayNetworking.send(new AwaAwardPayload());
+        } catch (Throwable ignored) {
+            // 服务端没装本模组时静默失败，不影响彩蛋演出
+        }
+    }
+
     public static void sendRename(String oldId, String newName) {
         ClientPlayNetworking.send(new RenamePayload(oldId, newName));
     }
@@ -95,6 +111,10 @@ public class RenamePacket {
         PayloadTypeRegistry.serverboundPlay().register(RemoteCompilePayload.TYPE, RemoteCompilePayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(RemoteCompilePayload.TYPE,
                 (payload, context) -> CodeBlockMod.handleRemoteCompile(payload.blockId(), payload.code(), context.player()));
+
+        PayloadTypeRegistry.serverboundPlay().register(AwaAwardPayload.TYPE, AwaAwardPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(AwaAwardPayload.TYPE,
+                (payload, context) -> CodeBlockMod.handleAwaAward(context.player()));
     }
 
     /** 客户端注册：接收服务端回传的编译结果（S2C），交给 CodeBlockModClient 缓存供界面显示。 */
