@@ -199,6 +199,19 @@
 
 <script>
 console.log("[CodeBlock Editor v2.6] 多语言系统（zh/en/ru/ko/ar/fr）+图片/视频显示源");
+// ⚠️ V3.41c 页面级报错可见化：任何 JS 异常直接打到状态栏（红字），不用 F12 也能看到崩点。
+// 背景：按钮全部报销/积木叠 0 这类问题都是初始化链上某句拖异常，后续绑定全跳过；
+// 用户难开 F12，把错误展示到 #status 最近直接。
+window.onerror = function (msg, src, line, col) {
+  try {
+    var s = document.getElementById("status");
+    if (s) {
+      s.textContent = "JS错误: " + msg + " @行" + line + ":" + col + (src && src.indexOf("editor") < 0 && src.length < 40 ? " (" + src + ")" : "");
+      s.className = "err";
+    }
+  } catch (e2) {}
+  return false; // 不拦截控制台原始输出
+};
 // ===== V3.41 多语言框架 =====
 // 机制：I18N.t(key) 查词典；缺失回落 zh；?lang=xx 初始 + localStorage 记忆 + 顶栏下拉切换。
 // 积木 label/tooltip/msg0 用英文键（Blockly 标准做法），词典负责全部界面语言。
@@ -291,6 +304,8 @@ var I18N = (function () {
       "msg.src.saving": "Saving source…", "msg.src.saved": "Source saved", "msg.src.fail": "Source save failed: ",
       "msg.ready": "Ready (id=", "msg.ready.end": ")", "msg.color.ok": "Picked color #",
       "msg.rename.label": "Rename (file becomes CB_<name>.java): ", "msg.rename.btn": "Rename",
+      "msg.srcmode.on": "Source mode (hand-written code). 'Save & Apply' will overwrite it with generated code",
+      "msg.srcmode.confirm": "This block has hand-written source (no block cache). 'Save & Apply' will overwrite it with generated code. Continue?",
       "msg.rename.empty": "Name cannot be empty", "msg.rename.bad": "Letters/digits/underscore/CJK only", "msg.rename.fail": "Rename failed",
       "ctx.undo": "Undo", "ctx.redo": "Redo", "ctx.clean": "Clean up blocks", "ctx.colb": "Collapse block", "ctx.expb": "Expand block",
       "ctx.cola": "Collapse all", "ctx.expa": "Expand all", "ctx.delb": "Delete block", "ctx.delx": "Delete %1 blocks",
@@ -3644,7 +3659,16 @@ function loadExisting() {
       }
     }
     // 已保存过程序（exists=true）但 xml 为空：尊重用户主动清空后的空工作区，不塞示例
-    if (j && j.exists) return;
+    if (j && j.exists) {
+      // V3.41c 源码模式识别：有 .java 无 .blocks（手写源码保存后）——标记并提示，
+      // 防止用户随手点「保存并应用」用空白积木生成的代码覆盖手写源码
+      if (j.code && j.code.trim().length > 0) {
+        window.SOURCE_MODE = true;
+        try { document.getElementById("sourceText").value = j.code; } catch (e3) {}
+        setStatus(t("msg.srcmode.on"));
+      }
+      return;
+    }
     // 仅「从未保存过」的全新程序才塞两个示例块
     seedDefault();
   }).catch(function () {
@@ -3679,6 +3703,12 @@ function openColorPickerForBlock(block) {
 function save() {
   var id = currentId();
   if (!id) { setStatus(t("msg.noid.save"), true); return; }
+  // V3.41c 源码模式保护：此方块当前是手写源码（无积木缓存），
+  // 点「保存并应用」会把空/新积木生成的代码覆盖手写源码 —— 先确认
+  if (window.SOURCE_MODE === true) {
+    if (!confirm(t("msg.srcmode.confirm"))) return;
+    window.SOURCE_MODE = false; // 用户确认用积木接管，后续不再拦
+  }
   var code = javaGenerator.workspaceToCode(ws);
   var imports = collectImports();
   var importLines = imports.map(function (l) { return "import " + l + ";"; }).join("\n");
@@ -3742,7 +3772,7 @@ document.getElementById("sourceSave").onclick = function () {
   var id = currentId();
   if (!id) { alert("缺少方块 ID"); return; }
   var code = document.getElementById("sourceText").value;
-  var xml = "";
+  var xml = ""; // V3.41c：源码模式——积木 xml 明确传空，服务端删 .blocks，防止旧积木缓存回写覆盖手改源码
   try { xml = Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(ws)); } catch (e) { xml = ""; }
   setStatus(t("msg.src.saving"));
   fetch("/save", {
@@ -3752,6 +3782,7 @@ document.getElementById("sourceSave").onclick = function () {
   }).then(function (r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     setStatus(t("msg.src.saved"));
+    window.SOURCE_MODE = true; // V3.41c：进入源码模式（积木缓存已删）
     document.getElementById("sourceOverlay").style.display = "none";
     fetch("/close").catch(function () {});
   }).catch(function (e) {

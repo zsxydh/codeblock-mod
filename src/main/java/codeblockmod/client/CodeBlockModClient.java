@@ -757,6 +757,12 @@ public class CodeBlockModClient implements ClientModInitializer {
                 } catch (Exception atomicFailed) {
                     Files.move(blocksTmp, blocksTarget, StandardCopyOption.REPLACE_EXISTING);
                 }
+            } else if (xml != null) {
+                // V3.41c：xml 明确传空串 = 源码模式（删掉积木缓存，防止旧积木回写覆盖手改源码）
+                try {
+                    Files.deleteIfExists(blocksTarget);
+                } catch (Exception ignored) {
+                }
             }
         } catch (Exception e) {
             System.err.println("[代码方块] 保存程序失败：" + e);

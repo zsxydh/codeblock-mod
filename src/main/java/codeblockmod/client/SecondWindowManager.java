@@ -2499,12 +2499,15 @@ public class SecondWindowManager {
             if (cw.pendingTaskbarGroup != null) {
                 cw.applyTaskbarGroup();
             }
-            // V3.41 待媒体 resize：窗口尺寸跟随图片/视频分辨率（限 1600x900 防屏占满）
+            // V3.41 待媒体 resize：窗口尺寸跟随图片/视频分辨率（限 1600x900 防屏占满）。
+            // V3.41c 容差≥4px：同尺寸反复 setPicture/setVideo（循环脚本）不再每帧 glfwSetWindowSize+清屏闪动
             if (cw.mediaResizePending) {
                 cw.mediaResizePending = false;
                 int mw = Math.min(Math.max(1, cw.mediaW), 1600);
                 int mh = Math.min(Math.max(1, cw.mediaH), 900);
-                cw.resize(mw, mh);
+                if (Math.abs(cw.width - mw) > 4 || Math.abs(cw.height - mh) > 4) {
+                    cw.resize(mw, mh);
+                }
             }
             // 若用户通过 × 关闭（destroy() 已被 close callback 调过），从 map 移除
             if (!cw.created) windows.remove(cw.id);
