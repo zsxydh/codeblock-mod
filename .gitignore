@@ -22,3 +22,36 @@ build.sh
 
 # 构建错误输出临时文件
 build_err.txt
+
+# IDE / 编辑器本地配置
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+out/
+run/
+
+# 本地敏感配置（绝不入库）
+local.properties
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+credentials.json
+
+# 系统 / 备份文件
+.DS_Store
+Thumbs.db
+*.bak
+*.bak-*
+*.orig
+
+# 崩溃日志 / 转储
+hs_err_pid*.log
+replay_pid*.log
+*.hprof
+crash-reports/
