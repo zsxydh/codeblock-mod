@@ -2149,7 +2149,7 @@ Blockly.common.defineBlocksWithJsonArray([
       { "type": "input_value", "name": "DY", "check": "Number" }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "按增量移动窗口：当前位置 + (X,Y)。每次调用累加，放进循环/每 tick 调用即可持续移动；X/Y 接变量（如每 tick +1）就得到匀速/加速轨迹。跨线程安全。"
+    "tooltip": "按增量移动窗口：当前位置 + (X,Y)。每次调用累加，放进循环/每 tick 调用即可持续移动；X/Y 接变量就得到匀速/加速轨迹。注意：持续累加的变量请用『赋值 x = 变量 x + 2』，不要用『定义 int x = 0』（定义块每 tick 都执行，会把变量重置回 0）。跨线程安全。"
   },
   {
     "type": "cb_scale_configurable_window",
@@ -2159,7 +2159,7 @@ Blockly.common.defineBlocksWithJsonArray([
       { "type": "input_value", "name": "PCT", "check": "Number" }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "按百分比缩放窗口（相对当前尺寸）：100=不变，110=放大 10%，90=缩小 10%。每次调用都基于当前尺寸，逐 tick 调用即持续放大/缩小；倍率接变量（如每 tick 加 1）就是渐进缩放。结果钳制 32~4096 像素。跨线程安全。"
+    "tooltip": "按百分比缩放窗口（相对当前尺寸）：100=不变，110=放大 10%，90=缩小 10%。每次调用都基于当前尺寸，逐 tick 调用即持续放大/缩小；倍率接变量就是渐进缩放。注意：累加变量用『赋值 x = 变量 x + 1』，不要用『定义 int x = 0』（定义块每 tick 都执行会重置）。结果钳制 32~4096 像素。跨线程安全。"
   },
   {
     "type": "cb_suppress_render",
