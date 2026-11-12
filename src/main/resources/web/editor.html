@@ -269,8 +269,9 @@
   #viewTools {
     position: absolute; right: 12px; bottom: 12px; z-index: 4;
     display: flex; flex-direction: column; gap: 4px;
+    pointer-events: none; /* 容器不吃画布事件，只有按钮本身可点 */
   }
-  #viewTools .btn { background: var(--panel); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+  #viewTools .btn { pointer-events: auto; background: var(--panel); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
   #viewTools .btn:hover { background: var(--btn-bg-hover); }
 
   /* ========== 状态栏 ========== */
@@ -346,6 +347,7 @@
   .blocklyTreeRow:hover { background: var(--hover) !important; }
   .blocklyTreeSelected { background: var(--accent-soft) !important; }
   .blocklyMainBackground { fill: var(--ws-bg) !important; }
+  .blocklyFlyoutBackground { fill: var(--panel-2) !important; fill-opacity: 0.96 !important; }
   .blocklyScrollbarHandle { fill: var(--scroll) !important; }
   .blocklyWorkspace { left: 0 !important; }
   .blocklyToolboxContents > .blocklyTreeRow {
@@ -802,9 +804,8 @@ var I18N = (function () {
   function stripIcon(s) {
     return String(s == null ? "" : s).replace(/^[\u{1F000}-\u{1FAFF}\u{2190}-\u{21FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\s]+/u, "");
   }
-  window.t = t;
-  window.stripIcon = stripIcon;
 })();
+// 全文调用点都是裸 t(...)，这里导出全局别名（此前只暴露了 I18N.t）
 var t = I18N.t;
 </script>
 <script>
@@ -3341,7 +3342,9 @@ javaGenerator.forBlock = {
   },
   "cb_procedure_call": function (block) {
     var name = sanitizeIdent(block.getFieldValue("NAME")) || "myProc";
-    var arg = javaGenerator.valueToCode(block, "ARG", JAVA_ORDER.ATOMIC) || "0";
+    // ARG 留空 → 无参调用；否则与定义侧（PARAM 空 = NONE）保持一致
+    var arg = javaGenerator.valueToCode(block, "ARG", JAVA_ORDER.ATOMIC);
+    if (!arg) return name + "();\n";
     return name + "((int)(" + arg + "));\n";
   },
 
@@ -4190,32 +4193,33 @@ function extractProcedures(code) {
   var src = String(code == null ? "" : code).split("\n");
   var methods = [];
   var rest = [];
-  var i = 0;
+  var stack = []; // 栈式解析：过程允许嵌套，内层也各自提升为类级方法
   var startRe = /^\s*\/\/\s*PROC_DEF_START\s+(\S+)\s+(\S+)\s*$/;
   var endRe = /^\s*\/\/\s*PROC_DEF_END\s*$/;
-  while (i < src.length) {
-    var m = startRe.exec(src[i]);
-    if (!m) {
-      rest.push(src[i]);
-      i++;
+  for (var i = 0; i < src.length; i++) {
+    var line = src[i];
+    var m = startRe.exec(line);
+    if (m) {
+      stack.push({ name: m[1], param: m[2], body: [] });
       continue;
     }
-    var name = m[1];
-    var param = m[2];
-    i++;
-    var body = [];
-    while (i < src.length && !endRe.test(src[i])) {
-      body.push(src[i]);
-      i++;
+    if (endRe.test(line)) {
+      var f = stack.pop();
+      if (f) {
+        var sig = (f.param === "NONE" || !f.param) ? "" : ("int " + f.param);
+        methods.push(
+          "    private void " + f.name + "(" + sig + ") {\n" +
+          f.body.join("\n") + "\n" +
+          "    }\n"
+        );
+      }
+      continue;
     }
-    if (i < src.length) i++; // 跳过 END 标记
-    var sig = (param === "NONE" || !param) ? "" : ("int " + param);
-    methods.push(
-      "    private void " + name + "(" + sig + ") {\n" +
-      body.join("\n") + "\n" +
-      "    }\n"
-    );
+    if (stack.length) stack[stack.length - 1].body.push(line);
+    else rest.push(line);
   }
+  // 标记残缺（START 没有对应 END）：内容退回主流程，避免静默丢失语句
+  while (stack.length) rest = rest.concat(stack.pop().body);
   return { methods: methods.join("\n"), calls: rest.join("\n") };
 }
 
@@ -4277,8 +4281,6 @@ function save() {
     }
     fetch("/close").catch(function () {});
   }).catch(function (e) {
-  setStatus(t("msg.savefail") + e.message, true);
-  }).catch(function (e) {
     setStatus(t("msg.savefail") + e.message, true);
   });
 };
@@ -4308,6 +4310,28 @@ document.getElementById("sourceSave").onclick = function () {
     setStatus(t("msg.src.fail") + e.message, true);
   });
 };
+
+// 只编译：不重新生成代码，直接编译磁盘上已有的 .java（报错进控制台）
+function compile() {
+  var id = currentId();
+  if (!id) { setStatus(t("msg.noid.compile"), true); return; }
+  setStatus(t("msg.compiling"));
+  fetch("/compile?id=" + encodeURIComponent(id), { method: "POST" })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (j && j.ok) {
+        setStatus(t("msg.ok"));
+        showConsole(j.output, false);
+      } else {
+        setStatus(t("msg.compilefail"), true);
+        showConsole((j && j.output) || t("msg.compilefail"), true);
+      }
+      fetch("/close").catch(function () {});
+    })
+    .catch(function (e) {
+      setStatus(t("msg.compile.reqfail") + e.message, true);
+    });
+}
 
 document.getElementById("save").onclick = save;
 document.getElementById("compile").onclick = compile;
@@ -4589,7 +4613,11 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
   if (!panel || !grip) return;
   try {
     var saved = parseFloat(localStorage.getItem(KEY));
-    if (saved > 0) panel.style.height = Math.round(saved) + "px";
+    // 脏值兜底：限制在 90px ~ 窗口高度 75%，否则会把画布挤成 0 高
+    if (saved > 0) {
+      saved = Math.max(90, Math.min(window.innerHeight * 0.75, saved));
+      panel.style.height = Math.round(saved) + "px";
+    }
   } catch (e) {}
   var dragging = false, startY = 0, startH = 0;
   grip.addEventListener("pointerdown", function (ev) {
