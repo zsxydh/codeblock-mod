@@ -393,6 +393,29 @@
   }
   #langSel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+  /* ========== 自绘右键菜单 ========== */
+  #ctxMenu {
+    display: none; position: fixed; z-index: 100001;
+    min-width: 186px; max-width: 320px; padding: 5px;
+    font: 12px var(--font); color: var(--text);
+    background: var(--panel); border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); box-shadow: var(--shadow);
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+    outline: none; user-select: none;
+  }
+  #ctxMenu.open { display: block; }
+  #ctxMenu .ctx-item {
+    display: flex; align-items: center; gap: 12px;
+    height: 28px; padding: 0 10px; border-radius: calc(var(--radius-sm) - 2px);
+    color: var(--text); cursor: default; white-space: nowrap;
+  }
+  #ctxMenu .ctx-item .lbl { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+  #ctxMenu .ctx-item .sc { flex: none; font-size: 10px; color: var(--muted); opacity: .8; }
+  #ctxMenu .ctx-item:hover, #ctxMenu .ctx-item.active { background: var(--accent-soft); color: var(--text); }
+  #ctxMenu .ctx-item[data-disabled="true"] { opacity: .4; }
+  #ctxMenu .ctx-item[data-disabled="true"]:hover { background: transparent; }
+  #ctxMenu .ctx-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+
   /* ========== 改名条 ========== */
   #renameBox {
     display: none; padding: 8px 12px; gap: 8px; align-items: center;
@@ -801,7 +824,10 @@ var I18N = (function () {
       "ctx.undo": "撤销", "ctx.redo": "重做", "ctx.clean": "整理积木", "ctx.colb": "折叠此积木", "ctx.expb": "展开此积木",
       "ctx.cola": "全部折叠", "ctx.expa": "全部展开", "ctx.delb": "删除积木", "ctx.delx": "删除 %1 个积木",
       "ctx.dup": "复制积木", "ctx.help": "帮助", "ctx.en": "启用积木", "ctx.dis": "禁用积木",
-      "ctx.addc": "添加注释", "ctx.remc": "删除注释", "ctx.inline": "行内输入", "ctx.external": "外部输入"
+      "ctx.addc": "添加注释", "ctx.remc": "删除注释", "ctx.inline": "行内输入", "ctx.external": "外部输入",
+      "ctx2.copy": "复制", "ctx2.cut": "剪切", "ctx2.paste": "粘贴", "ctx2.selectAll": "全选",
+      "ctx2.copyLink": "复制链接地址", "ctx2.blockCopy": "复制选中积木", "ctx2.blockDelete": "删除选中积木",
+      "ctx2.blockClean": "整理积木", "ctx2.refresh": "刷新页面", "ctx2.clearConsole": "清除控制台"
     },
     en: {
       "ui.save": "Save & Apply", "ui.compile": "Compile", "ui.source": "Edit Source", "ui.clear": "Clear",
@@ -851,7 +877,10 @@ var I18N = (function () {
       "ctx.undo": "Undo", "ctx.redo": "Redo", "ctx.clean": "Clean up blocks", "ctx.colb": "Collapse block", "ctx.expb": "Expand block",
       "ctx.cola": "Collapse all", "ctx.expa": "Expand all", "ctx.delb": "Delete block", "ctx.delx": "Delete %1 blocks",
       "ctx.dup": "Duplicate", "ctx.help": "Help", "ctx.en": "Enable block", "ctx.dis": "Disable block",
-      "ctx.addc": "Add comment", "ctx.remc": "Remove comment", "ctx.inline": "Inline inputs", "ctx.external": "External inputs"
+      "ctx.addc": "Add comment", "ctx.remc": "Remove comment", "ctx.inline": "Inline inputs", "ctx.external": "External inputs",
+      "ctx2.copy": "Copy", "ctx2.cut": "Cut", "ctx2.paste": "Paste", "ctx2.selectAll": "Select all",
+      "ctx2.copyLink": "Copy link address", "ctx2.blockCopy": "Duplicate selected block", "ctx2.blockDelete": "Delete selected block",
+      "ctx2.blockClean": "Clean up blocks", "ctx2.refresh": "Reload page", "ctx2.clearConsole": "Clear console"
     }
   };
   // ru/ko/ar/fr：词条与 en 同键，译文分批补齐（未翻译键回落 en→zh）——避免一次性人工翻译巨额 tooltip（含数百积木）失真
@@ -972,9 +1001,9 @@ console.log("[CodeBlock Editor v2.6] init continue");
   function isBlocklyInput(el) {
     if (!el) return false;
     var tag = (el.tagName || '').toUpperCase();
+    var cl = el.classList;
     return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable ||
-           el.classList.contains('blocklyHtmlInput') ||
-           el.classList.contains('blocklyBubbleTextarea');
+           !!(cl && (cl.contains('blocklyHtmlInput') || cl.contains('blocklyBubbleTextarea')));
   }
 
   // ---- Backspace/Delete 处理 ----
@@ -4838,6 +4867,294 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
     })(buttons[i]);
   }
   apply(root.getAttribute("data-theme") || "glass");
+})();
+
+// ===== 全局自绘右键菜单 =====
+(function () {
+  var menu = document.createElement("div");
+  menu.id = "ctxMenu";
+  menu.setAttribute("role", "menu");
+  menu.tabIndex = -1;
+  document.body.appendChild(menu);
+
+  var itemEls = [], active = -1, isOpen = false;
+
+  function close() {
+    if (!isOpen) return;
+    isOpen = false; active = -1; itemEls = [];
+    menu.classList.remove("open");
+    menu.innerHTML = "";
+  }
+
+  function setActive(i) {
+    active = i;
+    for (var k = 0; k < itemEls.length; k++) itemEls[k].classList.toggle("active", k === i);
+  }
+
+  function enabledIndexes() {
+    var out = [];
+    for (var k = 0; k < itemEls.length; k++) {
+      if (itemEls[k].getAttribute("data-disabled") !== "true") out.push(k);
+    }
+    return out;
+  }
+
+  function move(dir) {
+    var idx = enabledIndexes();
+    if (!idx.length) return;
+    var pos = idx.indexOf(active);
+    var next = pos < 0 ? (dir > 0 ? idx[0] : idx[idx.length - 1])
+                       : idx[(pos + dir + idx.length) % idx.length];
+    setActive(next);
+  }
+
+  function addItem(label, hint, fn, disabled) {
+    var el = document.createElement("div");
+    el.className = "ctx-item";
+    el.setAttribute("role", "menuitem");
+    var s = document.createElement("span");
+    s.className = "lbl"; s.textContent = label;
+    el.appendChild(s);
+    if (hint) {
+      var h = document.createElement("span");
+      h.className = "sc"; h.textContent = hint;
+      el.appendChild(h);
+    }
+    if (disabled) el.setAttribute("data-disabled", "true");
+    el.addEventListener("mouseenter", function () { setActive(itemEls.indexOf(el)); });
+    el.addEventListener("click", function () {
+      if (el.getAttribute("data-disabled") === "true") return;
+      close();
+      try { fn(); } catch (e) {}
+    });
+    menu.appendChild(el);
+    itemEls.push(el);
+    return el;
+  }
+
+  function addSep() {
+    var d = document.createElement("div");
+    d.className = "ctx-sep";
+    menu.appendChild(d);
+  }
+
+  function legacyCopy(txt) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = txt;
+      ta.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch (e) {}
+  }
+
+  function copyText(txt) {
+    if (!txt) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).catch(function () { legacyCopy(txt); });
+    } else legacyCopy(txt);
+  }
+
+  function readClipboard(cb) {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (txt) { cb(txt || ""); }, function () { cb(""); });
+    } else cb("");
+  }
+
+  function editableOf(el) {
+    if (!el || !el.closest) return null;
+    var e = el.closest("input, textarea");
+    if (e && !e.disabled && !e.readOnly) {
+      var tp = (e.getAttribute("type") || "text").toLowerCase();
+      if (e.tagName === "TEXTAREA" || tp === "text" || tp === "search" || tp === "url" || tp === "number") return e;
+      return null;
+    }
+    return el.closest("[contenteditable=''], [contenteditable='true']");
+  }
+
+  function selectionText(editable) {
+    if (editable && editable.tagName !== "DIV") {
+      try {
+        if (editable.selectionStart !== editable.selectionEnd) {
+          return editable.value.slice(editable.selectionStart, editable.selectionEnd);
+        }
+      } catch (e) {}
+      return "";
+    }
+    try { return String(window.getSelection().toString()); } catch (e) { return ""; }
+  }
+
+  function replaceEditableSelection(editable, txt) {
+    if (editable.tagName === "DIV") {
+      editable.focus();
+      try { document.execCommand("insertText", false, txt); } catch (e) {}
+      return;
+    }
+    var s = editable.selectionStart == null ? editable.value.length : editable.selectionStart;
+    var e2 = editable.selectionEnd == null ? s : editable.selectionEnd;
+    editable.value = editable.value.slice(0, s) + txt + editable.value.slice(e2);
+    var pos = s + txt.length;
+    try { editable.selectionStart = editable.selectionEnd = pos; } catch (e) {}
+    editable.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function deleteEditableSelection(editable) {
+    if (editable.tagName === "DIV") {
+      editable.focus();
+      try { document.execCommand("delete"); } catch (e) {}
+      return;
+    }
+    replaceEditableSelection(editable, "");
+  }
+
+  function pasteInto(editable) {
+    editable.focus();
+    readClipboard(function (txt) {
+      if (txt) replaceEditableSelection(editable, txt);
+    });
+  }
+
+  function selectAllIn(editable) {
+    editable.focus();
+    if (editable.tagName === "DIV") {
+      try {
+        var r = document.createRange();
+        r.selectNodeContents(editable);
+        var s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+      } catch (e) {}
+    } else {
+      try { editable.select(); } catch (e) {}
+    }
+  }
+
+  function selectedBlock() {
+    var b = window.Blockly && Blockly.selected;
+    return b && b.workspace === ws ? b : null;
+  }
+
+  function duplicateSelected() {
+    var b = selectedBlock();
+    if (!b || !Blockly.serialization) return;
+    var state = Blockly.serialization.blocks.save(b);
+    if (!state) return;
+    delete state.id;
+    try {
+      var xy = b.getRelativeToSurfaceXY ? b.getRelativeToSurfaceXY() : { x: 0, y: 0 };
+      state.x = xy.x + 24;
+      state.y = xy.y + 24;
+    } catch (e) {}
+    Blockly.serialization.blocks.append(state, ws);
+  }
+
+  function build(ev) {
+    menu.innerHTML = "";
+    itemEls = [];
+    active = -1;
+
+    var target = ev.target;
+    var editable = editableOf(target);
+    var link = target.closest ? target.closest("a[href]") : null;
+    var sel = selectionText(editable);
+    var inWorkspace = target.closest ? !!target.closest(".blocklyWorkspace") : false;
+    if (editable) inWorkspace = false;
+    var any = false;
+
+    if (link) {
+      addItem(t("ctx2.copyLink"), "", function () { copyText(link.href); });
+      any = true;
+    }
+
+    if (editable) {
+      if (any) addSep();
+      addItem(t("ctx2.copy"), "Ctrl+C", function () { copyText(sel); }, !sel);
+      addItem(t("ctx2.cut"), "Ctrl+X", function () {
+        copyText(sel);
+        deleteEditableSelection(editable);
+      }, !sel);
+      var pasteEl = addItem(t("ctx2.paste"), "Ctrl+V", function () { pasteInto(editable); }, true);
+      addItem(t("ctx2.selectAll"), "Ctrl+A", function () { selectAllIn(editable); });
+      readClipboard(function (txt) {
+        if (txt && itemEls.indexOf(pasteEl) >= 0) pasteEl.removeAttribute("data-disabled");
+      });
+      any = true;
+    } else if (sel) {
+      if (any) addSep();
+      addItem(t("ctx2.copy"), "Ctrl+C", function () { copyText(sel); });
+      any = true;
+    }
+
+    if (inWorkspace) {
+      if (any) addSep();
+      var block = selectedBlock();
+      addItem(t("ctx2.blockCopy"), "", duplicateSelected, !block);
+      addItem(t("ctx2.blockDelete"), "", function () {
+        var b = selectedBlock();
+        if (b) b.dispose(true);
+      }, !block);
+      addItem(t("ctx2.blockClean"), "", function () { ws.cleanUp(); });
+      any = true;
+    }
+
+    if (any) addSep();
+    addItem(t("ctx2.refresh"), "F5", function () { location.reload(); });
+    var hasLog = false;
+    try {
+      var log = document.getElementById("consoleText");
+      hasLog = !!(log && log.textContent.trim().length);
+    } catch (e) {}
+    addItem(t("ctx2.clearConsole"), "", function () {
+      if (typeof clearConsoleAll === "function") clearConsoleAll();
+    }, !hasLog);
+  }
+
+  function show(ev) {
+    build(ev);
+    isOpen = true;
+    menu.classList.add("open");
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+    var r = menu.getBoundingClientRect();
+    var x = ev.clientX, y = ev.clientY;
+    if (x + r.width > window.innerWidth - 8) x = Math.max(8, x - r.width);
+    if (y + r.height > window.innerHeight - 8) y = Math.max(8, y - r.height);
+    menu.style.left = Math.round(x) + "px";
+    menu.style.top = Math.round(y) + "px";
+    menu.focus();
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    if (!isOpen) return;
+    if (ev.key === "Escape") { ev.preventDefault(); close(); return; }
+    if (ev.key === "ArrowDown") { ev.preventDefault(); move(1); return; }
+    if (ev.key === "ArrowUp") { ev.preventDefault(); move(-1); return; }
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      if (active >= 0 && itemEls[active]) itemEls[active].click();
+    }
+  }, true);
+  document.addEventListener("pointerdown", function (ev) {
+    if (isOpen && !menu.contains(ev.target)) close();
+  }, true);
+  document.addEventListener("scroll", function () { if (isOpen) close(); }, true);
+  window.addEventListener("resize", function () { if (isOpen) close(); });
+  window.addEventListener("blur", function () { if (isOpen) close(); });
+
+  document.addEventListener("contextmenu", function (ev) {
+    var el = ev.target;
+    if (el.closest && el.closest("#ctxMenu")) { ev.preventDefault(); return; }
+    // Blockly 自己的弹层（下拉/输入/它自己的菜单）不接管
+    if (el.closest && el.closest(".blocklyWidgetDiv, .blocklyDropDownDiv, .blocklyContextMenu")) return;
+    // 积木本体（不含积木里的输入框）交给 Blockly 原生菜单
+    var inField = el.closest && el.closest("input, textarea, [contenteditable=''], [contenteditable='true']");
+    if (!inField && el.closest && el.closest(".blocklyDraggable")) return;
+    ev.preventDefault();
+    close();
+    show(ev);
+  });
 })();
 
 loadExisting();
