@@ -543,7 +543,7 @@
   #toolboxGrip {
     position: absolute; top: 0; bottom: 0; width: 7px;
     left: var(--toolbox-w, 188px); margin-left: -3px;
-    cursor: col-resize; z-index: 5; touch-action: none;
+    cursor: col-resize; z-index: 71; touch-action: none;
   }
   #toolboxGrip::after {
     content: ""; position: absolute; left: 3px; top: 50%; width: 1px; height: 34px;
@@ -4142,6 +4142,9 @@ var ws = Blockly.inject("blockly", {
   trashcan: false
 });
 
+// 空白画布右键统一走自绘菜单（积木本体的右键菜单不受影响）
+try { ws.showContextMenu = function () {}; } catch (e) {}
+
 // 右下角画布视图工具（替换 Blockly 自带的灰色缩放按钮）
 document.getElementById("zoomIn").onclick = function () { try { ws.zoomCenter(1); } catch (e) {} };
 document.getElementById("zoomOut").onclick = function () { try { ws.zoomCenter(-1); } catch (e) {} };
@@ -5119,7 +5122,7 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
   }
 
   function selectedBlock() {
-    var b = window.Blockly && Blockly.selected;
+    var b = (Blockly.getSelected && Blockly.getSelected()) || Blockly.selected;
     return b && b.workspace === ws ? b : null;
   }
 
@@ -5233,10 +5236,11 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
   document.addEventListener("contextmenu", function (ev) {
     var el = ev.target;
     if (el.closest && el.closest("#ctxMenu")) { ev.preventDefault(); return; }
-    // Blockly 自己的弹层（下拉/输入/它自己的菜单）不接管
-    if (el.closest && el.closest(".blocklyWidgetDiv, .blocklyDropDownDiv, .blocklyContextMenu")) return;
-    // 积木本体（不含积木里的输入框）交给 Blockly 原生菜单
+    // 积木里的输入框（Blockly 挂在 widgetDiv 内）优先走文本菜单
     var inField = el.closest && el.closest("input, textarea, [contenteditable=''], [contenteditable='true']");
+    // Blockly 自己的菜单/弹层（不含积木输入框）不接管
+    if (!inField && el.closest && el.closest(".blocklyWidgetDiv, .blocklyDropDownDiv, .blocklyContextMenu")) return;
+    // 积木本体（不含积木里的输入框）交给 Blockly 原生菜单
     if (!inField && el.closest && el.closest(".blocklyDraggable")) return;
     ev.preventDefault();
     close();
