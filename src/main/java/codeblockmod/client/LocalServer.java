@@ -131,10 +131,13 @@ public class LocalServer {
             String id = queryParam(query, "id");
             Optional<String> blocksOpt = CodeBlockModClient.loadBlocks(id);
             Optional<String> progOpt = CodeBlockModClient.loadProgram(id);
+            Optional<String> cmdOpt = CodeBlockModClient.loadCmdProg(id);
             String code = progOpt.orElse("");
             String xml = blocksOpt.orElse("");
+            String cmd = cmdOpt.orElse("");
             boolean exists = blocksOpt.isPresent() || progOpt.isPresent();
-            String json = "{\"exists\":" + exists + ",\"xml\":" + jsonStringLit(xml) + ",\"code\":" + jsonStringLit(code) + "}";
+            String json = "{\"exists\":" + exists + ",\"xml\":" + jsonStringLit(xml) + ",\"code\":" + jsonStringLit(code)
+                    + ",\"cmd\":" + jsonStringLit(cmd) + "}";
             send(out, 200, "application/json; charset=utf-8", json.getBytes(StandardCharsets.UTF_8));
         } else if (path.equals("/save") && "POST".equalsIgnoreCase(method)) {
             String id = jsonString(body, "id");
@@ -145,6 +148,10 @@ public class LocalServer {
                 send(out, 400, "text/plain; charset=utf-8", "bad request".getBytes(StandardCharsets.UTF_8));
             } else {
                 CodeBlockModClient.saveProgram(id, ext, code, xml);
+                String cmd = jsonString(body, "cmd");
+                if (cmd != null) {
+                    CodeBlockModClient.saveCmdProg(id, cmd);
+                }
                 send(out, 200, "text/plain; charset=utf-8", "OK".getBytes(StandardCharsets.UTF_8));
             }
         } else if (path.equals("/compile") && "POST".equalsIgnoreCase(method)) {

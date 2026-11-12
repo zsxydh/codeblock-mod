@@ -444,7 +444,14 @@
 
   /* ========== 积木区 ========== */
   #stage { flex: 1; min-height: 0; position: relative; display: flex; }
-  #blockly { flex: 1; min-height: 0; position: relative; background: var(--ws-bg); }
+  #blockly, #blocklyCmd {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    min-height: 0; background: var(--ws-bg);
+    transition: opacity var(--dur) ease, transform var(--dur) ease;
+  }
+  #blocklyCmd { opacity: 0; visibility: hidden; pointer-events: none; transform: translateX(10px); }
+  #stage.mode-cmd #blockly { opacity: 0; visibility: hidden; pointer-events: none; transform: translateX(-10px); }
+  #stage.mode-cmd #blocklyCmd { opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(0); }
   #viewTools {
     position: absolute; right: 12px; bottom: 12px; z-index: 4;
     display: flex; flex-direction: column; gap: 4px;
@@ -586,6 +593,51 @@
   #iconList .icon-item:hover { background: var(--btn-bg-hover); border-color: var(--accent); }
   #iconList .icon-empty { grid-column: 1 / -1; color: var(--muted); font-size: 12px; padding: 10px; line-height: 1.7; text-align: center; }
 
+  /* ========== 编辑器模式切换 ========== */
+  .mode-switch {
+    display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--panel-2);
+  }
+  .mode-btn {
+    height: 22px; padding: 0 10px; border: 0; border-radius: calc(var(--radius-sm) - 2px);
+    font: 12px var(--font); color: var(--muted); background: transparent; cursor: pointer;
+    transition: background var(--dur) ease, color var(--dur) ease;
+    white-space: nowrap;
+  }
+  .mode-btn:hover { color: var(--text); background: var(--hover); }
+  .mode-btn.active { color: var(--primary-text); background: var(--primary-bg); }
+  .mode-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #editorTitle { cursor: pointer; user-select: none; }
+
+  /* ========== JSON 说明弹窗 ========== */
+  #jsonHelpOverlay {
+    display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.62); z-index: 1000; align-items: center; justify-content: center;
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  }
+  #jsonHelpPanel {
+    width: min(720px, 88%); max-height: 80%; display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--border-strong);
+    border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+  }
+  #jsonHelpPanel .head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 12px; border-bottom: 1px solid var(--border);
+    color: var(--text); font-size: 13px; flex-shrink: 0; background: var(--bar-bg);
+  }
+  #jsonHelpPanel .head button {
+    height: 26px; padding: 0 12px; font: 12px var(--font); cursor: pointer;
+    color: var(--btn-text); background: var(--btn-bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+  }
+  #jsonHelpPanel .head button:hover { background: var(--btn-bg-hover); }
+  #jsonHelpBody {
+    margin: 0; padding: 12px 14px; overflow: auto; color: var(--console-text);
+    background: var(--console-bg); font: 12px/1.65 var(--mono);
+    white-space: pre-wrap; word-break: break-word;
+  }
+
   /* ========== 源码弹窗 ========== */
   #sourceOverlay {
     display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
@@ -641,6 +693,26 @@
     <div class="brand">
       <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 12l5 6M15 6l5 6-5 6"/></svg></span>
       <span id="editorTitle">代码方块编辑器</span>
+    </div>
+    <div class="mode-switch" id="modeSwitch" role="group" aria-label="编辑器模式">
+      <button class="mode-btn active" data-mode="block" aria-pressed="true">代码方块</button>
+      <button class="mode-btn" data-mode="cmd" aria-pressed="false">命令</button>
+    </div>
+    <span class="sep"></span>
+    <div class="group">
+      <button id="exportJson" class="btn" title="把当前程序（含命令面板）导出为 JSON 文件">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span class="label">导出 JSON</span>
+      </button>
+      <button id="importJson" class="btn" title="从 JSON 文件导入程序（校验失败不会改动当前程序）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9M7 14l5-5 5 5"/><path d="M5 3h14"/></svg>
+        <span class="label">导入 JSON</span>
+      </button>
+      <button id="jsonHelp" class="btn" title="查看 JSON 文件的字段说明">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2-2.5 3.7"/><circle cx="12" cy="17" r=".6"/></svg>
+        <span class="label">JSON 说明</span>
+      </button>
+      <input type="file" id="jsonFile" accept=".json,application/json" style="display:none">
     </div>
     <span class="sep"></span>
     <div class="group">
@@ -725,6 +797,7 @@
   </div>
   <div id="stage">
     <div id="blockly"></div>
+    <div id="blocklyCmd"></div>
     <div id="toolboxGrip" title="拖动调整工具箱宽度"></div>
     <div id="viewTools" role="toolbar" aria-label="画布视图">
       <button class="btn icon-btn" id="zoomIn" title="放大画布">
@@ -775,6 +848,14 @@
   </div>
 </div>
 
+<!-- JSON 字段说明 -->
+<div id="jsonHelpOverlay">
+  <div id="jsonHelpPanel">
+    <div class="head"><span id="jsonHelpTitle">JSON 字段说明</span><button id="jsonHelpClose">关闭</button></div>
+    <pre id="jsonHelpBody"></pre>
+  </div>
+</div>
+
 <!-- IME 提示 -->
 <div id="imeHint">已在系统浏览器窗口打开编辑器</div>
 
@@ -815,6 +896,7 @@ var I18N = (function () {
       "wi.hint.captured": "窗口信息已采集，输出在控制台", "wi.hint.timeout": "未检测到焦点切换（60 秒超时）",
       "wi.hint.fail": "窗口信息采集请求失败（MC 未运行或系统不支持）: ",
       "ui.consoleTitle": "控制台", "ui.close": "关闭", "ui.status.ready": "就绪",
+      "ui.exportJson": "导出 JSON", "ui.importJson": "导入 JSON", "ui.jsonHelp": "JSON 字段说明",
       "sel.none": "请先选择一个方块",
       "msg.icons.empty.1": "没有找到图标。", "msg.icons.empty.2": "把 png/jpg 图片放进存档目录的", "msg.icons.empty.3": "文件夹后再点右键菜单刷新选择。",
       "msg.iconPicker.title": "选择图标（存档 res/icons/ 目录）", "msg.iconPicker.loading": "加载中…", "msg.iconPicker.fail": "图标列表加载失败：",
@@ -855,7 +937,18 @@ var I18N = (function () {
       "ctx.addc": "添加注释", "ctx.remc": "删除注释", "ctx.inline": "行内输入", "ctx.external": "外部输入",
       "ctx2.copy": "复制", "ctx2.cut": "剪切", "ctx2.paste": "粘贴", "ctx2.selectAll": "全选",
       "ctx2.copyLink": "复制链接地址", "ctx2.blockCopy": "复制选中积木", "ctx2.blockDelete": "删除选中积木",
-      "ctx2.blockClean": "整理积木", "ctx2.refresh": "刷新页面", "ctx2.clearConsole": "清除控制台"
+      "ctx2.blockClean": "整理积木", "ctx2.refresh": "刷新页面", "ctx2.clearConsole": "清除控制台",
+      "mode.block": "代码方块", "mode.cmd": "命令", "mode.blockTitle": "代码方块编辑器", "mode.cmdTitle": "命令编辑器",
+      "json.help.title": "JSON 字段说明",
+      "json.help.body": "format: codeblock.program（固定标识）\nversion: 1（格式版本，当前只支持 1）\nmeta.name: 方块 ID\nmeta.editor: block 或 cmd\nmeta.savedAt: 导出时间\nconfig.ext: java\nworkspace: 代码方块面板（含变量与过程）\ncommandWorkspace: 命令面板\n\nworkspace.blocks.blocks[]: 顶层积木数组。每项含 type（类型）、x/y（坐标）、fields（字段值）、inputs（子积木）、next（下一个积木）。\nworkspace.variables[]: 变量列表。\n\n改数值时只需改 fields 里的值；导入会先整份校验，任何一处不合法都会拒绝并保留当前内容。",
+      "json.no.id": "缺少方块 ID，无法导出", "json.export.ok": "已导出 JSON 文件",
+      "json.export.fail": "导出失败：", "json.pos": "（第 %1 行第 %2 列）",
+      "json.tip.export": "把当前程序（含命令面板）导出为 JSON 文件",
+      "json.tip.import": "从 JSON 文件导入程序（校验失败不会改动当前程序）",
+      "json.tip.help": "查看 JSON 各字段的含义",
+      "json.import.ok": "导入完成", "json.import.fail": "导入失败：",
+      "json.parse.fail": "JSON 解析失败", "json.validate.fail": "校验未通过：",
+      "json.dry.fail": "积木结构校验失败：", "msg.cmdloadfail": "命令面板加载失败："
     },
     en: {
       "ui.save": "Save & Apply", "ui.compile": "Compile", "ui.source": "Edit Source", "ui.clear": "Clear",
@@ -866,6 +959,7 @@ var I18N = (function () {
       "wi.hint.captured": "Window info captured, see console", "wi.hint.timeout": "No focus change detected (60s timeout)",
       "wi.hint.fail": "Window info request failed (MC not running or OS unsupported): ",
       "ui.consoleTitle": "Console", "ui.close": "Close", "ui.status.ready": "Ready",
+      "ui.exportJson": "Export JSON", "ui.importJson": "Import JSON", "ui.jsonHelp": "JSON field reference",
       "sel.none": "Select a code block first",
       "msg.icons.empty.1": "No icons found.", "msg.icons.empty.2": "Put png/jpg images into", "msg.icons.empty.3": "folder of the world save, then reopen the right-click menu.",
       "msg.iconPicker.title": "Pick icon (res/icons/)", "msg.iconPicker.loading": "Loading…", "msg.iconPicker.fail": "Icon list failed: ",
@@ -908,7 +1002,18 @@ var I18N = (function () {
       "ctx.addc": "Add comment", "ctx.remc": "Remove comment", "ctx.inline": "Inline inputs", "ctx.external": "External inputs",
       "ctx2.copy": "Copy", "ctx2.cut": "Cut", "ctx2.paste": "Paste", "ctx2.selectAll": "Select all",
       "ctx2.copyLink": "Copy link address", "ctx2.blockCopy": "Duplicate selected block", "ctx2.blockDelete": "Delete selected block",
-      "ctx2.blockClean": "Clean up blocks", "ctx2.refresh": "Reload page", "ctx2.clearConsole": "Clear console"
+      "ctx2.blockClean": "Clean up blocks", "ctx2.refresh": "Reload page", "ctx2.clearConsole": "Clear console",
+      "mode.block": "Code blocks", "mode.cmd": "Commands", "mode.blockTitle": "Code Block Editor", "mode.cmdTitle": "Command Editor",
+      "json.help.title": "JSON field reference",
+      "json.help.body": "format: codeblock.program (fixed identifier)\nversion: 1 (format version, only 1 is supported)\nmeta.name: block id\nmeta.editor: block or cmd\nmeta.savedAt: export time\nconfig.ext: java\nworkspace: code-block panel (variables and procedures)\ncommandWorkspace: command panel\n\nworkspace.blocks.blocks[]: top-level blocks. Each has type, x/y, fields, inputs and next.\nworkspace.variables[]: variable list.\n\nEdit only values inside fields. Import validates the whole file first and keeps the current program if anything is invalid.",
+      "json.no.id": "Missing block id, cannot export", "json.export.ok": "JSON file exported",
+      "json.export.fail": "Export failed: ", "json.pos": " (line %1, col %2)",
+      "json.tip.export": "Export the current program (both panels) as a JSON file",
+      "json.tip.import": "Import a program from a JSON file (invalid files leave the current program untouched)",
+      "json.tip.help": "Show the meaning of each JSON field",
+      "json.import.ok": "Import complete", "json.import.fail": "Import failed: ",
+      "json.parse.fail": "JSON parse failed", "json.validate.fail": "Validation failed: ",
+      "json.dry.fail": "Block structure validation failed: ", "msg.cmdloadfail": "Command panel load failed: "
     }
   };
   // ru/ko/ar/fr：词条与 en 同键，译文分批补齐（未翻译键回落 en→zh）——避免一次性人工翻译巨额 tooltip（含数百积木）失真
@@ -999,7 +1104,8 @@ var I18N = (function () {
       var map = { "save": "ui.save", "compile": "ui.compile", "source": "ui.source", "clear": "ui.clear",
         "openBrowser": "ui.openBrowser", "openJava": "ui.openJava", "openFolder": "ui.openFolder",
         "detectScreen": "ui.detectScreen", "regionSelect": "ui.regionSelect", "windowProbe": "ui.windowProbe", "consoleClose": "ui.close",
-        "editorTitle": "ui.title", "renameLabel": "msg.rename.label", "renameBtn": "msg.rename.btn" };
+        "editorTitle": "ui.title", "renameLabel": "msg.rename.label", "renameBtn": "msg.rename.btn",
+        "exportJson": "ui.exportJson", "importJson": "ui.importJson", "jsonHelp": "ui.jsonHelp" };
       for (var id in map) {
         var el = document.getElementById(id);
         if (!el) continue;
@@ -4145,10 +4251,37 @@ var ws = Blockly.inject("blockly", {
 // 空白画布右键统一走自绘菜单（积木本体的右键菜单不受影响）
 try { ws.showContextMenu = function () {}; } catch (e) {}
 
+// 命令面板：独立工作区，工具箱只保留命令/流程/变量/计算相关分类
+var cmdToolbox = (function (src) {
+  var keep = ["cat.exec", "cat.cmd", "cat.loop", "cat.var", "cat.str", "cat.logic",
+              "cat.math", "cat.state", "cat.player", "cat.func"].map(function (k) { return I18N.t(k); });
+  var out = { kind: "categoryToolbox", contents: [] };
+  (src.contents || []).forEach(function (c) {
+    if (c.kind === "category" && keep.indexOf(c.name) >= 0) {
+      out.contents.push(JSON.parse(JSON.stringify(c)));
+    }
+  });
+  return out;
+})(toolbox);
+var wsOptions = {
+  grid: { spacing: 20, length: 3, colour: "#ccc" },
+  zoom: { controls: false, wheel: true, startScale: 1.0, maxScale: 2, minScale: 0.5 },
+  scrollbars: true,
+  move: { drag: true, wheel: false },
+  trashcan: false
+};
+var wsCmd = Blockly.inject("blocklyCmd", Object.assign({ toolbox: cmdToolbox }, wsOptions));
+try { wsCmd.showContextMenu = function () {}; } catch (e) {}
+
+function activeWs() {
+  var stage = document.getElementById("stage");
+  return stage && stage.classList.contains("mode-cmd") ? wsCmd : ws;
+}
+
 // 右下角画布视图工具（替换 Blockly 自带的灰色缩放按钮）
-document.getElementById("zoomIn").onclick = function () { try { ws.zoomCenter(1); } catch (e) {} };
-document.getElementById("zoomOut").onclick = function () { try { ws.zoomCenter(-1); } catch (e) {} };
-document.getElementById("zoomFit").onclick = function () { try { ws.zoomToFit(); } catch (e) {} };
+document.getElementById("zoomIn").onclick = function () { try { activeWs().zoomCenter(1); } catch (e) {} };
+document.getElementById("zoomOut").onclick = function () { try { activeWs().zoomCenter(-1); } catch (e) {} };
+document.getElementById("zoomFit").onclick = function () { try { activeWs().zoomToFit(); } catch (e) {} };
 
 // 左侧工具箱宽度：拖拽调整、记忆，并在每次变化后重算画布度量
 (function () {
@@ -4172,8 +4305,10 @@ document.getElementById("zoomFit").onclick = function () { try { ws.zoomToFit();
     width = clamp(v);
     document.documentElement.style.setProperty("--toolbox-w", width + "px");
     try {
-      var tb = ws.getToolbox && ws.getToolbox();
-      if (tb && tb.position) tb.position();
+      [ws, wsCmd].forEach(function (w) {
+        var tb = w && w.getToolbox && w.getToolbox();
+        if (tb && tb.position) tb.position();
+      });
     } catch (e) {}
     resizeWorkspace();
   }
@@ -4286,9 +4421,11 @@ function clearConsoleAll() {
 // 工作区尺寸同步：Blockly 不会自动跟随 flex 布局变化，必须手动 svgResize，
 // 否则初始化/控制台开合后画布度量错乱，积木会全部堆到左上角。
 function resizeWorkspace() {
-  try {
-    if (typeof ws !== "undefined" && ws && Blockly.svgResize) Blockly.svgResize(ws);
-  } catch (e) {}
+  [ws, wsCmd].forEach(function (w) {
+    try {
+      if (w && Blockly.svgResize) Blockly.svgResize(w);
+    } catch (e) {}
+  });
 }
 
 window.addEventListener("resize", function () {
@@ -4355,10 +4492,19 @@ function sanitizeIdent(s) {
   return s;
 }
 
+// 遍历两个面板的所有积木（代码面板 + 命令面板）
+function eachBlock(fn) {
+  [ws, wsCmd].forEach(function (w) {
+    try {
+      if (w) w.getAllBlocks(false).forEach(fn);
+    } catch (e) {}
+  });
+}
+
 // 扫描收集 import
 function collectImports() {
   var libs = [];
-  ws.getAllBlocks(false).forEach(function (b) {
+  eachBlock(function (b) {
     if (b.type === "cb_import_preset" || b.type === "cb_import_custom") {
       var lib = sanitizeImport(b.getFieldValue("LIB"));
       if (lib && libs.indexOf(lib) < 0) libs.push(lib);
@@ -4370,7 +4516,7 @@ function collectImports() {
 // 扫描收集所有变量名 → 声明为类字段（解决 if/while 内定义后跨作用域找不到符号的问题）
 function collectVarNames() {
   var names = [];
-  ws.getAllBlocks(false).forEach(function (b) {
+  eachBlock(function (b) {
     if (b.type === "cb_var_decl" || b.type === "cb_var_get" || b.type === "cb_assign") {
       var n = sanitizeIdent(b.getFieldValue("NAME"));
       if (n && names.indexOf(n) < 0) names.push(n);
@@ -4392,6 +4538,15 @@ function loadExisting() {
     if (!r.ok) return null;
     try { return r.json(); } catch (e) { return null; }
   }).then(function (j) {
+    // 命令面板：结构化 JSON（CB_<id>.cmdprog.json），与代码面板互不影响
+    var cmdErr = "";
+    if (j && j.cmd) {
+      try {
+        Blockly.serialization.workspaces.load(JSON.parse(j.cmd), wsCmd);
+      } catch (e) {
+        cmdErr = t("msg.cmdloadfail") + e.message;
+      }
+    }
     if (j && j.xml) {
       try {
         var dom = typeof Blockly.utils !== "undefined" && Blockly.utils.xml
@@ -4409,7 +4564,7 @@ function loadExisting() {
           }
         }
         Blockly.Xml.domToWorkspace(dom, ws);
-        setStatus(t("msg.loaded"));
+        setStatus(cmdErr || t("msg.loaded"), !!cmdErr);
         return;
       } catch (e) {
         // 已保存的积木文件损坏：提示错误并保留空白工作区，绝不再自动塞示例块
@@ -4508,6 +4663,11 @@ function save() {
     window.SOURCE_MODE = false; // 用户确认用积木接管，后续不再拦
   }
   var code = javaGenerator.workspaceToCode(ws);
+  // 命令面板的积木接在主程序之后，共用同一套生成器与执行逻辑
+  try {
+    var cmdCode = javaGenerator.workspaceToCode(wsCmd);
+    if (cmdCode && cmdCode.trim()) code += "\n" + cmdCode;
+  } catch (e) {}
   var imports = collectImports();
   var importLines = imports.map(function (l) { return "import " + l + ";"; }).join("\n");
 
@@ -4534,11 +4694,13 @@ function save() {
 
   var xml = "";
   try { xml = Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(ws)); } catch (e) { xml = ""; }
+  var cmdJson = "";
+  try { cmdJson = JSON.stringify(Blockly.serialization.workspaces.save(wsCmd)); } catch (e) { cmdJson = ""; }
   setStatus(t("msg.saving") + (imports.length ? t("msg.saving.imports") + imports.length + t("msg.saving.imports2") : ""));
   fetch("/save", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: id, ext: "java", code: code, xml: xml })
+    body: JSON.stringify({ id: id, ext: "java", code: code, xml: xml, cmd: cmdJson })
   }).then(function (r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     // 保存成功后自动编译（照抄「编译」按钮逻辑：id 走 query param）
@@ -4610,7 +4772,7 @@ function compile() {
 
 document.getElementById("save").onclick = save;
 document.getElementById("compile").onclick = compile;
-document.getElementById("clear").onclick = function () { ws.clear(); };
+document.getElementById("clear").onclick = function () { activeWs().clear(); };
 
 // ===== V3.41 语言切换器 + 静态文案绑定 =====
 (function () {
@@ -4747,7 +4909,7 @@ document.getElementById("openJava").onclick = function () {
         }
         return; // 用户连了变量/公式——不覆盖
       }
-      var nb = ws.newBlock("math_number");
+      var nb = activeWs().newBlock("math_number");
       nb.setFieldValue(String(val), "NUM");
       var input = block.getInput(name);
       if (input && input.connection) {
@@ -4764,7 +4926,7 @@ document.getElementById("openJava").onclick = function () {
     try {
       var sel = Blockly.getSelected ? Blockly.getSelected() : null;
       if (sel && (sel.type === type)) return sel;
-      var all = ws.getAllBlocks(false);
+      var all = activeWs().getAllBlocks(false);
       for (var i = 0; i < all.length; i++) {
         if (all[i].type === type) return all[i];
       }
@@ -4775,7 +4937,7 @@ document.getElementById("openJava").onclick = function () {
   function applyRegionResult(j) {
     var reg = findBlock("cb_region_mirror");
     if (!reg) {
-      reg = ws.newBlock("cb_region_mirror");
+      reg = activeWs().newBlock("cb_region_mirror");
       reg.moveBy(80, 40);
       if (reg.initSvg) reg.initSvg();
       if (reg.render) reg.render();
@@ -4787,7 +4949,7 @@ document.getElementById("openJava").onclick = function () {
     if (j.rot > 0 || j.mirror > 0) {
       var eff = findBlock("cb_region_effect");
       if (!eff) {
-        eff = ws.newBlock("cb_region_effect");
+        eff = activeWs().newBlock("cb_region_effect");
         // 尾部连接到区域积木后
         try {
           if (reg.nextConnection && eff.previousConnection) {
@@ -4805,7 +4967,7 @@ document.getElementById("openJava").onclick = function () {
     if (j.warp) {
       var warp = findBlock("cb_region_warp");
       if (!warp) {
-        warp = ws.newBlock("cb_region_warp");
+        warp = activeWs().newBlock("cb_region_warp");
         try {
           if (reg.nextConnection && warp.previousConnection) {
             // 链上可能已挂效果积木：附加到最末
@@ -4824,7 +4986,7 @@ document.getElementById("openJava").onclick = function () {
     if (j.lasso) {
       var las = findBlock("cb_region_lasso");
       if (!las) {
-        las = ws.newBlock("cb_region_lasso");
+        las = activeWs().newBlock("cb_region_lasso");
         try {
           if (reg.nextConnection && las.previousConnection) {
             var tail2 = reg;
@@ -5123,7 +5285,7 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
 
   function selectedBlock() {
     var b = (Blockly.getSelected && Blockly.getSelected()) || Blockly.selected;
-    return b && b.workspace === ws ? b : null;
+    return b && b.workspace === activeWs() ? b : null;
   }
 
   function duplicateSelected() {
@@ -5137,7 +5299,7 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
       state.x = xy.x + 24;
       state.y = xy.y + 24;
     } catch (e) {}
-    Blockly.serialization.blocks.append(state, ws);
+    Blockly.serialization.blocks.append(state, activeWs());
   }
 
   function build(ev) {
@@ -5185,7 +5347,7 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
         var b = selectedBlock();
         if (b) b.dispose(true);
       }, !block);
-      addItem(t("ctx2.blockClean"), "", function () { ws.cleanUp(); });
+      addItem(t("ctx2.blockClean"), "", function () { activeWs().cleanUp(); });
       any = true;
     }
 
@@ -5246,6 +5408,192 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
     close();
     show(ev);
   });
+})();
+
+// ===== 双面板模式切换（记忆）=====
+(function () {
+  var stage = document.getElementById("stage");
+  var title = document.getElementById("editorTitle");
+  var btns = Array.prototype.slice.call(document.querySelectorAll("#modeSwitch .mode-btn"));
+  var KEY = "cb-editor-mode";
+
+  function apply(mode, remember) {
+    var cmd = mode === "cmd";
+    stage.classList.toggle("mode-cmd", cmd);
+    btns.forEach(function (b) {
+      var on = b.getAttribute("data-mode") === mode;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.textContent = t("mode." + b.getAttribute("data-mode"));
+    });
+    title.textContent = cmd ? t("mode.cmdTitle") : t("mode.blockTitle");
+    if (remember) {
+      try { localStorage.setItem(KEY, mode); } catch (e) {}
+    }
+    try { Blockly.hideChaff(); } catch (e) {}
+    try { Blockly.setMainWorkspace(activeWs()); } catch (e) {}
+    resizeWorkspace();
+    setTimeout(resizeWorkspace, 220);
+  }
+
+  btns.forEach(function (b) {
+    b.onclick = function () { apply(b.getAttribute("data-mode"), true); };
+  });
+  title.addEventListener("click", function () {
+    apply(stage.classList.contains("mode-cmd") ? "block" : "cmd", true);
+  });
+
+  var saved = "block";
+  try { saved = localStorage.getItem(KEY) || "block"; } catch (e) {}
+  apply(saved === "cmd" ? "cmd" : "block", false);
+})();
+
+// ===== 程序 JSON 导出 / 导入 =====
+(function () {
+  function snapshot(w) {
+    if (!w || !Blockly.serialization) return null;
+    try { return Blockly.serialization.workspaces.save(w); } catch (e) { return null; }
+  }
+
+  function buildPayload() {
+    var stage = document.getElementById("stage");
+    return {
+      format: "codeblock.program",
+      version: 1,
+      meta: {
+        name: currentId(),
+        editor: stage && stage.classList.contains("mode-cmd") ? "cmd" : "block",
+        savedAt: new Date().toISOString()
+      },
+      config: { ext: "java" },
+      workspace: snapshot(ws),
+      commandWorkspace: snapshot(wsCmd)
+    };
+  }
+
+  document.getElementById("exportJson").onclick = function () {
+    var id = currentId();
+    if (!id) { setStatus(t("json.no.id"), true); return; }
+    var payload = buildPayload();
+    if (!payload.workspace) { setStatus(t("json.export.fail") + "workspace", true); return; }
+    var text = JSON.stringify(payload, null, 2);
+    try {
+      var blob = new Blob([text], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "CB_" + id + ".program.json";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        URL.revokeObjectURL(a.href);
+        if (a.parentNode) a.parentNode.removeChild(a);
+      }, 0);
+      setStatus(t("json.export.ok"));
+    } catch (e) {
+      setStatus(t("json.export.fail") + e.message, true);
+    }
+  };
+
+  function lineColOf(text, pos) {
+    var line = 1, col = 1;
+    for (var i = 0; i < pos && i < text.length; i++) {
+      if (text.charAt(i) === "\n") { line++; col = 1; } else { col++; }
+    }
+    return t("json.pos").replace("%1", line).replace("%2", col);
+  }
+
+  function validate(o) {
+    if (!o || typeof o !== "object" || Array.isArray(o)) return "root";
+    if (o.format !== "codeblock.program") return "format";
+    if (typeof o.version !== "number" || o.version !== 1) return "version";
+    if (!o.workspace || typeof o.workspace !== "object") return "workspace";
+    if (o.commandWorkspace != null && typeof o.commandWorkspace !== "object") return "commandWorkspace";
+    return null;
+  }
+
+  // 先载入临时工作区做一次完整校验，任何不认识的积木都会在这里抛错
+  function dryLoad(data) {
+    var tmp = new Blockly.Workspace();
+    try {
+      Blockly.serialization.workspaces.load(data, tmp);
+    } finally {
+      try { tmp.dispose(); } catch (e) {}
+    }
+  }
+
+  var fileInput = document.getElementById("jsonFile");
+  document.getElementById("importJson").onclick = function () {
+    fileInput.value = "";
+    fileInput.click();
+  };
+  fileInput.onchange = function () {
+    var f = fileInput.files && fileInput.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || "");
+      var data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        var m = /position (\d+)/.exec(e.message);
+        setStatus(t("json.parse.fail") + (m ? lineColOf(text, Number(m[1])) : "") + " — " + e.message, true);
+        return;
+      }
+      var bad = validate(data);
+      if (bad) { setStatus(t("json.validate.fail") + bad, true); return; }
+      try {
+        dryLoad(data.workspace);
+        if (data.commandWorkspace) dryLoad(data.commandWorkspace);
+      } catch (e) {
+        setStatus(t("json.dry.fail") + e.message, true);
+        return;
+      }
+      // 导入前先留底：中途抛错时整体回滚，绝不留下「一半新一半旧」的工作区
+      var prevMain = snapshot(ws), prevCmd = snapshot(wsCmd);
+      try {
+        ws.clear();
+        Blockly.serialization.workspaces.load(data.workspace, ws);
+        // 命令面板必须一起清空：旧文件没有 commandWorkspace 时不能残留上一份命令积木
+        wsCmd.clear();
+        if (data.commandWorkspace) {
+          Blockly.serialization.workspaces.load(data.commandWorkspace, wsCmd);
+        }
+      } catch (e) {
+        try {
+          ws.clear();
+          if (prevMain) Blockly.serialization.workspaces.load(prevMain, ws);
+          wsCmd.clear();
+          if (prevCmd) Blockly.serialization.workspaces.load(prevCmd, wsCmd);
+        } catch (e2) {}
+        setStatus(t("json.import.fail") + e.message, true);
+        return;
+      }
+      try { Blockly.setMainWorkspace(activeWs()); } catch (e) {}
+      setStatus(t("json.import.ok"));
+      resizeWorkspace();
+    };
+    reader.onerror = function () { setStatus(t("json.import.fail") + String(reader.error), true); };
+    reader.readAsText(f, "utf-8");
+  };
+
+  var helpOverlay = document.getElementById("jsonHelpOverlay");
+  document.getElementById("jsonHelp").onclick = function () {
+    document.getElementById("jsonHelpTitle").textContent = t("json.help.title");
+    document.getElementById("jsonHelpBody").textContent = t("json.help.body");
+    helpOverlay.style.display = "flex";
+  };
+  document.getElementById("jsonHelpClose").onclick = function () { helpOverlay.style.display = "none"; };
+  helpOverlay.addEventListener("click", function (ev) {
+    if (ev.target === helpOverlay) helpOverlay.style.display = "none";
+  });
+
+  // 按钮提示文案同样走多语言（语言切换会整页刷新，这里只需初始化一次）
+  try {
+    document.getElementById("exportJson").title = t("json.tip.export");
+    document.getElementById("importJson").title = t("json.tip.import");
+    document.getElementById("jsonHelp").title = t("json.tip.help");
+  } catch (e) {}
 })();
 
 loadExisting();

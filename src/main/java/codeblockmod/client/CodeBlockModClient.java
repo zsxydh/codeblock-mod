@@ -781,6 +781,43 @@ public class CodeBlockModClient implements ClientModInitializer {
         }
     }
 
+    /** 读取命令面板程序（CB_<id>.cmdprog.json，结构化积木 JSON）。 */
+    public static Optional<String> loadCmdProg(String id) {
+        if (id == null || id.isEmpty()) {
+            return Optional.empty();
+        }
+        Path f = CodeBlockPaths.programsDir().resolve("CB_" + id + ".cmdprog.json");
+        try {
+            if (Files.exists(f)) {
+                return Optional.of(Files.readString(f, StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {
+        }
+        return Optional.empty();
+    }
+
+    /** 保存命令面板程序：写 CB_<id>.cmdprog.json（临时文件+原子改名）。 */
+    public static void saveCmdProg(String id, String json) {
+        if (id == null || id.isEmpty() || json == null || json.isEmpty()) {
+            return;
+        }
+        Path dir = CodeBlockPaths.programsDir();
+        Path target = dir.resolve("CB_" + id + ".cmdprog.json");
+        Path tmp = dir.resolve("CB_" + id + ".cmdprog.json.tmp");
+        try {
+            Files.createDirectories(dir);
+            Files.writeString(tmp, json, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (Exception atomicFailed) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (Exception e) {
+            System.err.println("[代码方块] 保存命令面板失败：" + e);
+        }
+    }
+
     /**
      * 读取方块的命令配置（命令文本 + 模式 + 是否始终激活）。
      * 存在 CB_<id>.cmdconfig 文件时从文件读，否则返回默认空配置。

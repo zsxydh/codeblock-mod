@@ -422,7 +422,7 @@ public class CodeBlockEntity extends BlockEntity {
      * 改名：把方块的"名字"（即程序文件键）改为 newName，并同步重命名磁盘上的程序文件。
      * - 名字约束：仅字母/数字/下划线/中文；为空或与当前相同则忽略；与别的方块重名则忽略（防覆盖）。
      * - .java：改写内部的 `public class CB_<old>` 为 `CB_<new>` 再重命名（Java 要求类名=文件名）。
-     * - .codescript / .blocks：直接重命名。
+     * - .codescript / .blocks / .cmdprog.json：直接重命名。
      * - .class（含内部类 $）：删除陈旧的（下次保存/编译会重新生成），避免类名与文件名不符导致加载失败。
      * 最后写 NBT 并广播，使游戏内编辑器按新 id 重新定位程序。
      */
@@ -448,8 +448,8 @@ public class CodeBlockEntity extends BlockEntity {
             } catch (IOException ignored) {
             }
         }
-        // .codescript / .blocks：直接重命名
-        for (String ext : new String[]{"codescript", "blocks"}) {
+        // .codescript / .blocks / .cmdprog.json：直接重命名
+        for (String ext : new String[]{"codescript", "blocks", "cmdprog.json"}) {
             Path o = dir.resolve("CB_" + old + "." + ext);
             if (Files.exists(o)) {
                 try {
