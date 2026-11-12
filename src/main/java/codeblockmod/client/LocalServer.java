@@ -197,6 +197,18 @@ public class LocalServer {
                 text = "检测失败（主线程繁忙或超时）: " + t;
             }
             send(out, 200, "text/plain; charset=utf-8", text.getBytes(StandardCharsets.UTF_8));
+        } else if (path.equals("/api/windowInfo/start")) {
+            // 编辑器「检测窗口信息」按钮：进入捕获状态，等用户切到目标窗口后采集
+            codeblockmod.client.WindowInfoProbe.start();
+            send(out, 200, "application/json; charset=utf-8",
+                    codeblockmod.client.WindowInfoProbe.statusJson().getBytes(StandardCharsets.UTF_8));
+        } else if (path.equals("/api/windowInfo/status")) {
+            // 捕获状态轮询：waiting / captured（带信息文本）/ timeout / unsupported / idle
+            send(out, 200, "application/json; charset=utf-8",
+                    codeblockmod.client.WindowInfoProbe.statusJson().getBytes(StandardCharsets.UTF_8));
+        } else if (path.equals("/api/windowInfo/cancel")) {
+            codeblockmod.client.WindowInfoProbe.cancel();
+            send(out, 200, "text/plain; charset=utf-8", "OK".getBytes(StandardCharsets.UTF_8));
         } else if (path.equals("/api/icons")) {
             // V3.37：列出存档 res/icons/ 下的图片文件（任务栏分组积木「点击选择图标」用）。
             // 只列 ImageIO 支持的格式；目录不存在返回空数组。

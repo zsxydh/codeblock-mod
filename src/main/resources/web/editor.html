@@ -162,6 +162,7 @@
     <button id="clear">清空</button>
     <button id="openBrowser">🌐 在浏览器打开</button>
     <button id="detectScreen">🔍 检测全部界面</button>
+    <button id="windowProbe">🪟 检测窗口信息</button>
     <button id="regionSelect">🔲 框选区域</button>
     <button id="openJava">📄 用默认应用打开 Java 代码</button>
     <button id="openFolder">📂 打开代码文件夹</button>
@@ -226,6 +227,10 @@ var I18N = (function () {
       "ui.save": "保存并应用", "ui.compile": "编译", "ui.source": "编辑源码", "ui.clear": "清空",
       "ui.openBrowser": "🌐 在浏览器打开", "ui.openJava": "📄 用默认应用打开 Java 代码",
       "ui.openFolder": "📂 打开代码文件夹", "ui.detectScreen": "🔍 检测全部界面", "ui.regionSelect": "🔲 框选区域",
+      "ui.windowProbe": "🪟 检测窗口信息",
+      "wi.hint.waiting": "请切换到目标窗口（任意应用）…采集后约 2 秒自动最小化相关窗口",
+      "wi.hint.captured": "窗口信息已采集，输出在控制台", "wi.hint.timeout": "未检测到焦点切换（60 秒超时）",
+      "wi.hint.fail": "窗口信息采集请求失败（MC 未运行或系统不支持）: ",
       "ui.consoleTitle": "控制台", "ui.close": "关闭", "ui.status.ready": "就绪",
       "sel.none": "请先选择一个方块",
       "msg.icons.empty.1": "没有找到图标。", "msg.icons.empty.2": "把 png/jpg 图片放进存档目录的", "msg.icons.empty.3": "文件夹后再点右键菜单刷新选择。",
@@ -270,6 +275,10 @@ var I18N = (function () {
       "ui.save": "Save & Apply", "ui.compile": "Compile", "ui.source": "Edit Source", "ui.clear": "Clear",
       "ui.openBrowser": "🌐 Open in Browser", "ui.openJava": "📄 Open Java in Default App",
       "ui.openFolder": "📂 Open Code Folder", "ui.detectScreen": "🔍 Detect All Screens", "ui.regionSelect": "🔲 Select Region",
+      "ui.windowProbe": "🪟 Detect Window Info",
+      "wi.hint.waiting": "Switch to the target window (any app)… windows minimize ~2s after capture",
+      "wi.hint.captured": "Window info captured, see console", "wi.hint.timeout": "No focus change detected (60s timeout)",
+      "wi.hint.fail": "Window info request failed (MC not running or OS unsupported): ",
       "ui.consoleTitle": "Console", "ui.close": "Close", "ui.status.ready": "Ready",
       "sel.none": "Select a code block first",
       "msg.icons.empty.1": "No icons found.", "msg.icons.empty.2": "Put png/jpg images into", "msg.icons.empty.3": "folder of the world save, then reopen the right-click menu.",
@@ -317,6 +326,7 @@ var I18N = (function () {
   dicts.ru = {}; dicts.ko = {}; dicts.ar = {}; dicts.fr = {};
   var ru = { "ui.save": "Сохранить", "ui.compile": "Компилировать", "ui.source": "Исходник", "ui.clear": "Очистить",
     "ui.detectScreen": "🔍 Обнаружить все экраны", "ui.regionSelect": "🔲 Выделить область",
+    "ui.windowProbe": "🪟 Информация об окне",
     "ui.consoleTitle": "Консоль", "ui.close": "Закрыть", "ui.status.ready": "Готово", "ui.title": "Редактор кода",
     "cat.io": "[I/O] Вход/Выход", "cat.exec": "[Exec] Команды/Проверки", "cat.var": "[Var] Переменные",
     "cat.str": "[Str] Строки", "cat.logic": "[Logic] Логика/Биты", "cat.loop": "[Loop] Циклы",
@@ -329,6 +339,7 @@ var I18N = (function () {
     "blk.picture": "показать картинку id%1 файл%2", "blk.video": "воспроизвести видео id%1 файл%2 цикл%3" };
   var ko = { "ui.save": "저장 후 적용", "ui.compile": "컴파일", "ui.source": "소스 편집", "ui.clear": "비우기",
     "ui.detectScreen": "🔍 모든 화면 감지", "ui.regionSelect": "🔲 영역 선택",
+    "ui.windowProbe": "🪟 창 정보 감지",
     "ui.consoleTitle": "콘솔", "ui.close": "닫기", "ui.status.ready": "준비", "ui.title": "코드 블록 편집기",
     "cat.io": "[I/O] 입출력", "cat.exec": "[Exec] 명령/판단", "cat.var": "[Var] 변수",
     "cat.str": "[Str] 문자열", "cat.logic": "[Logic] 논리/비트", "cat.loop": "[Loop] 반복",
@@ -341,6 +352,7 @@ var I18N = (function () {
     "blk.picture": "그림 표시 id%1 파일%2", "blk.video": "영상 재생 id%1 파일%2 반복%3" };
   var ar = { "ui.save": "حفظ وتطبيق", "ui.compile": "ترجمة", "ui.source": "تحرير المصدر", "ui.clear": "تفريغ",
     "ui.detectScreen": "🔍 كشف كل الواجهات", "ui.regionSelect": "🔲 تحديد منطقة",
+    "ui.windowProbe": "🪟 معلومات النافذة",
     "ui.consoleTitle": "وحدة التحكم", "ui.close": "إغلاق", "ui.status.ready": "جاهز", "ui.title": "محرر كتلة الشيفرة",
     "cat.io": "[I/O] إدخال/إخراج", "cat.exec": "[Exec] أوامر/تحقق", "cat.var": "[Var] متغيرات",
     "cat.str": "[Str] نصوص", "cat.logic": "[Logic] منطق/بت", "cat.loop": "[Loop] حلقات",
@@ -353,6 +365,7 @@ var I18N = (function () {
     "blk.picture": "إظهار صورة id%1 ملف%2", "blk.video": "تشغيل فيديو id%1 ملف%2 تكرار%3" };
   var fr = { "ui.save": "Enregistrer", "ui.compile": "Compiler", "ui.source": "Modifier la source", "ui.clear": "Vider",
     "ui.detectScreen": "🔍 Détecter tous les écrans", "ui.regionSelect": "🔲 Sélectionner une zone",
+    "ui.windowProbe": "🪟 Infos de fenêtre",
     "ui.consoleTitle": "Console", "ui.close": "Fermer", "ui.status.ready": "Prêt", "ui.title": "Éditeur de blocs de code",
     "cat.io": "[I/O] Entrées/Sorties", "cat.exec": "[Exec] Commandes/Tests", "cat.var": "[Var] Variables",
     "cat.str": "[Str] Chaînes", "cat.logic": "[Logic] Logique/Bits", "cat.loop": "[Loop] Boucles",
@@ -396,7 +409,7 @@ var I18N = (function () {
       // 静态 UI 文案绑定
       var map = { "save": "ui.save", "compile": "ui.compile", "source": "ui.source", "clear": "ui.clear",
         "openBrowser": "ui.openBrowser", "openJava": "ui.openJava", "openFolder": "ui.openFolder",
-        "detectScreen": "ui.detectScreen", "regionSelect": "ui.regionSelect", "consoleClose": "ui.close",
+        "detectScreen": "ui.detectScreen", "regionSelect": "ui.regionSelect", "windowProbe": "ui.windowProbe", "consoleClose": "ui.close",
         "editorTitle": "ui.title", "renameLabel": "msg.rename.label", "renameBtn": "msg.rename.btn" };
       for (var id in map) {
         var el = document.getElementById(id);
@@ -2125,7 +2138,28 @@ Blockly.common.defineBlocksWithJsonArray([
       { "type": "input_value", "name": "Y", "check": "Number" }
     ],
     "previousStatement": null, "nextStatement": null, "colour": 330,
-    "tooltip": "移动窗口到屏幕坐标 (X,Y)。比『关闭窗口+重建』轻量得多（不重建 GL 上下文/纹理/shader），适合反复改位置的动效。跨线程安全：主线程代做 glfwSetWindowPos。"
+    "tooltip": "移动窗口到屏幕坐标 (X,Y)。X/Y 可接变量/算式积木（如变量 x），变量每 tick 变化即形成移动轨迹。比『关闭窗口+重建』轻量得多（不重建 GL 上下文/纹理/shader），适合反复改位置的动效。跨线程安全：主线程代做 glfwSetWindowPos。"
+  },
+  {
+    "type": "cb_move_configurable_window_by",
+    "message0": "移动窗口 编号%1 偏移 X%2 Y%3",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "input_value", "name": "DX", "check": "Number" },
+      { "type": "input_value", "name": "DY", "check": "Number" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "按增量移动窗口：当前位置 + (X,Y)。每次调用累加，放进循环/每 tick 调用即可持续移动；X/Y 接变量（如每 tick +1）就得到匀速/加速轨迹。跨线程安全。"
+  },
+  {
+    "type": "cb_scale_configurable_window",
+    "message0": "缩放窗口 编号%1 倍率%2 %%",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "input_value", "name": "PCT", "check": "Number" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "按百分比缩放窗口（相对当前尺寸）：100=不变，110=放大 10%，90=缩小 10%。每次调用都基于当前尺寸，逐 tick 调用即持续放大/缩小；倍率接变量（如每 tick 加 1）就是渐进缩放。结果钳制 32~4096 像素。跨线程安全。"
   },
   {
     "type": "cb_suppress_render",
@@ -3079,6 +3113,17 @@ javaGenerator.forBlock = {
     var y = javaGenerator.valueToCode(block, "Y", JAVA_ORDER.ATOMIC) || "0";
     return "ctx.moveSecondWindow(" + id + ", (int)(" + x + "), (int)(" + y + "));\n";
   },
+  "cb_move_configurable_window_by": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var dx = javaGenerator.valueToCode(block, "DX", JAVA_ORDER.ATOMIC) || "0";
+    var dy = javaGenerator.valueToCode(block, "DY", JAVA_ORDER.ATOMIC) || "0";
+    return "ctx.moveSecondWindowBy(" + id + ", (int)(" + dx + "), (int)(" + dy + "));\n";
+  },
+  "cb_scale_configurable_window": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var pct = javaGenerator.valueToCode(block, "PCT", JAVA_ORDER.ATOMIC) || "100";
+    return "ctx.scaleSecondWindow(" + id + ", (int)(" + pct + "));\n";
+  },
   "cb_suppress_render": function (block) {
     var target = block.getFieldValue("TARGET") || "MAIN";
     var on = (block.getFieldValue("ON") || "FALSE").toLowerCase() === "true";
@@ -3447,6 +3492,8 @@ var toolbox = {
       { "kind": "block", "type": "cb_set_configurable_window_screen" },
       { "kind": "block", "type": "cb_clear_configurable_window" },
       { "kind": "block", "type": "cb_move_configurable_window" },
+      { "kind": "block", "type": "cb_move_configurable_window_by" },
+      { "kind": "block", "type": "cb_scale_configurable_window" },
       { "kind": "block", "type": "cb_suppress_render" },
       { "kind": "block", "type": "cb_region_mirror" },
       { "kind": "block", "type": "cb_region_effect" },
@@ -3836,6 +3883,40 @@ document.getElementById("openJava").onclick = function () {
       showConsole(t("detect.fail") + e, true);
     });
   };
+  // 「检测窗口信息」：进入捕获状态 → 用户切到目标窗口 → 轮询取回信息打到控制台
+  var windowProbeTimer = null;
+  document.getElementById("windowProbe").onclick = function () {
+    if (windowProbeTimer) { clearTimeout(windowProbeTimer); windowProbeTimer = null; }
+    fetch("/api/windowInfo/start").then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.state === "unsupported") {
+        showConsole(t("wi.hint.fail") + (j.text || ""), true);
+        return;
+      }
+      setStatus(t("wi.hint.waiting"));
+      pollWindowProbe(0);
+    }).catch(function (e) {
+      showConsole(t("wi.hint.fail") + e, true);
+    });
+  };
+  function pollWindowProbe(n) {
+    if (n > 240) return; // 约 60 秒
+    windowProbeTimer = setTimeout(function () {
+      fetch("/api/windowInfo/status").then(function (r) { return r.json(); }).then(function (j) {
+        if (j.state === "captured") {
+          windowProbeTimer = null;
+          showConsole(j.text || "", false);
+          setStatus(t("wi.hint.captured"));
+          return;
+        }
+        if (j.state === "timeout") {
+          windowProbeTimer = null;
+          setStatus(t("wi.hint.timeout"), true);
+          return;
+        }
+        pollWindowProbe(n + 1);
+      }).catch(function () { windowProbeTimer = null; });
+    }, 250);
+  }
   document.getElementById("regionSelect").onclick = function () {
     // V3.35：交互式框选——MC 窗口置前，微信式拖框+控制点+工具栏；完成后自动回填积木参数
     setStatus(t("rs.hint.start"));

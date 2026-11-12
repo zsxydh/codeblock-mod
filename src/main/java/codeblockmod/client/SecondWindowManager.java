@@ -164,6 +164,9 @@ public class SecondWindowManager {
         // 主线程代做标志：脚本在后台线程调用 close/move 时只设标志，主线程 tickAll 代做 GLFW（防跨线程 FATAL/静默失败）
         volatile boolean pendingDestroy = false;  // 待销毁（主线程 tickAll 代做 destroy+remove）
         volatile int pendingMoveX = -999, pendingMoveY = -999;  // 待移动（-999=无待办）
+        // 待缩放（-1=无待办）：脚本线程只写数值，主线程 tickAll 代做 glfwSetWindowSize
+        // （resize() 内部会切 GL 上下文+清屏+swap，跨线程直接调不安全，逐帧缩放会抖）
+        volatile int pendingResizeW = -1, pendingResizeH = -1;
         // V3.36 任务栏分组代做（跨线程安全：只存值，主线程 tickAll 消费调 AUMID/图标）
         // null=无待办；""=恢复默认（与 MC 主窗口同组）；非空=组名
         volatile String pendingTaskbarGroup = null;
@@ -293,6 +296,22 @@ public class SecondWindowManager {
 
         /** 请求移动到 (x,y)（主线程代做 glfwSetWindowPos）。跨线程安全：只设数值。 */
         void requestMove(int x, int y) { this.pendingMoveX = x; this.pendingMoveY = y; }
+
+        /** 请求缩放到 (w,h)（主线程代做 glfwSetWindowSize+清屏）。跨线程安全：只设数值。 */
+        void requestResize(int w, int h) {
+            this.pendingResizeW = Math.max(32, w);
+            this.pendingResizeH = Math.max(32, h);
+        }
+
+        /** 当前基准尺寸：有未消费的缩放请求时以请求值为准（连续逐帧缩放不丢增量）。 */
+        int baseWidth() { return pendingResizeW > 0 ? pendingResizeW : width; }
+
+        int baseHeight() { return pendingResizeH > 0 ? pendingResizeH : height; }
+
+        /** 当前基准位置：有未消费的移动请求时以请求值为准（连续逐帧移动不丢增量）。 */
+        int baseX() { return pendingMoveX != -999 ? pendingMoveX : x; }
+
+        int baseY() { return pendingMoveY != -999 ? pendingMoveY : y; }
 
         /** V3.36：请求设置任务栏分组（主线程代做 AUMID+图标）。group 空串=恢复默认（与 MC 主窗口同组）。
  *  V3.37：iconPath 相对路径=存档 res/icons/ 下（如 map.png）；绝对路径直用；空/找不到=mod 默认 LOGO。 */
@@ -2157,7 +2176,8 @@ public class SecondWindowManager {
     /** 改变窗口尺寸。 */
     public void resizeWindow(String id, int w, int h) {
         ConfigurableWindow cw = windows.get(id);
-        if (cw != null && cw.created && !cw.destroyed) cw.resize(Math.max(32, w), Math.max(32, h));
+        // 跨线程安全：只写待办，主线程 tickAll 代做（resize 内含 GL 上下文切换）
+        if (cw != null && cw.created && !cw.destroyed) cw.requestResize(w, h);
     }
 
     /** 切换全屏 / 窗口化（仅 fullscreenCap=true 时生效）。 */
@@ -2468,6 +2488,25 @@ public class SecondWindowManager {
         if (cw != null) cw.requestMove(x, y);
     }
 
+    /** 按增量移动窗口（相对当前位置偏移 dx/dy）。跨线程安全：只写待办。
+     *  逐帧调用即持续移动；dx/dy 由变量驱动时，变量每 tick 变化即形成轨迹/加速。 */
+    public void moveWindowBy(String id, int dx, int dy) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw == null || !cw.created || cw.destroyed) return;
+        cw.requestMove(cw.baseX() + dx, cw.baseY() + dy);
+    }
+
+    /** 按百分比缩放窗口（相对当前尺寸；100=原大小，110=放大 10%，90=缩小 10%）。
+     *  跨线程安全：只写待办。逐帧调用即持续缩放；低于 32 或高于 4096 自动钳制。 */
+    public void scaleWindowBy(String id, int percent) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw == null || !cw.created || cw.destroyed) return;
+        int p = Math.max(1, Math.min(400, percent));
+        int nw = (int) Math.round(cw.baseWidth() * (p / 100.0));
+        int nh = (int) Math.round(cw.baseHeight() * (p / 100.0));
+        cw.requestResize(Math.max(32, Math.min(4096, nw)), Math.max(32, Math.min(4096, nh)));
+    }
+
     /** V3.30 管理轮询（END_CLIENT_TICK，20Hz）：创建/销毁/移动代做（渲染已挪 renderFrame RETURN 帧级）。 */
     public void tickAll() {
         for (ConfigurableWindow cw : windows.values()) {
@@ -2494,6 +2533,12 @@ public class SecondWindowManager {
                 GLFW.glfwSetWindowPos(cw.handle, cw.pendingMoveX, cw.pendingMoveY);
                 cw.x = cw.pendingMoveX; cw.y = cw.pendingMoveY;
                 cw.pendingMoveX = -999; cw.pendingMoveY = -999;
+            }
+            // 待缩放：主线程代做 glfwSetWindowSize（脚本线程只写数值，逐帧缩放安全）
+            if (cw.pendingResizeW > 0 && cw.pendingResizeH > 0) {
+                int nw = cw.pendingResizeW, nh = cw.pendingResizeH;
+                cw.pendingResizeW = -1; cw.pendingResizeH = -1;
+                cw.resize(nw, nh);
             }
             // V3.36 待分组：主线程代做 AUMID+图标（任务栏独立分组/同组堆叠）
             if (cw.pendingTaskbarGroup != null) {

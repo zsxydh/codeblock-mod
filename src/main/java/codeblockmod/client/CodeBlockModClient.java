@@ -590,6 +590,18 @@ public class CodeBlockModClient implements ClientModInitializer {
         SecondWindowManager.getInstance().moveWindow(id, x, y);
     }
 
+    /** 按增量移动可配置第二窗口（当前位置 + dx/dy）。 */
+    public static void moveSecondWindowBy(String id, int dx, int dy) {
+        if (AwaMode.isEnabled()) return;
+        SecondWindowManager.getInstance().moveWindowBy(id, dx, dy);
+    }
+
+    /** 按百分比缩放可配置第二窗口（100=原尺寸；相对当前尺寸连续缩放）。 */
+    public static void scaleSecondWindow(String id, int percent) {
+        if (AwaMode.isEnabled()) return;
+        SecondWindowManager.getInstance().scaleWindowBy(id, percent);
+    }
+
     /** 主窗口黑屏开关（true=黑屏跳过渲染，false=正常）。游戏逻辑始终继续运行。 */
     public static void setSuppressMainRender(boolean suppress) {
         if (AwaMode.isEnabled() && !AwaPrank.isActive()) {

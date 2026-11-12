@@ -1188,6 +1188,18 @@ public class EntityContext implements CodeContext {
     }
 
     @Override
+    public void moveSecondWindowBy(String id, int dx, int dy) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.moveSecondWindowBy(id, dx, dy);
+    }
+
+    @Override
+    public void scaleSecondWindow(String id, int percent) {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.scaleSecondWindow(id, percent);
+    }
+
+    @Override
     public void setSuppressMainRender(boolean suppress) {
         checkInterrupted();
         codeblockmod.client.CodeBlockModClient.setSuppressMainRender(suppress);

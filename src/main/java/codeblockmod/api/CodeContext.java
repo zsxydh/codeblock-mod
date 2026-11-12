@@ -450,6 +450,20 @@ public interface CodeContext {
     void moveSecondWindow(String id, int x, int y);
 
     /**
+     * 按增量移动可配置第二窗口：当前位置 + (dx,dy)。
+     * 逐次调用即累加位移——放进循环/每 tick 调用，配合变量递增即可做持续移动或加速轨迹。
+     * 跨线程安全：主线程代做 glfwSetWindowPos。id 不存在则 no-op。
+     */
+    void moveSecondWindowBy(String id, int dx, int dy);
+
+    /**
+     * 按百分比缩放可配置第二窗口：100=原尺寸，110=放大 10%，90=缩小 10%。
+     * 逐次调用即相对当前尺寸连续缩放；结果钳制在 32~4096 像素。
+     * 跨线程安全：主线程代做 glfwSetWindowSize。id 不存在则 no-op。
+     */
+    void scaleSecondWindow(String id, int percent);
+
+    /**
      * 主窗口黑屏开关（渲染重定向阶段 A）。
      * @param suppress true=主窗口黑屏（跳过 GameRenderer.render 主体，游戏逻辑继续运行）；
      *                 false=正常渲染（原版行为）
