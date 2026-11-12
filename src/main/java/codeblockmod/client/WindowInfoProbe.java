@@ -55,6 +55,9 @@ public final class WindowInfoProbe {
 
     private static volatile boolean autoMinimize = true;
     private static final int MINIMIZE_DELAY_MS = 2000;
+    private static final int GA_ROOT = 2;
+    private static volatile long editorPid = 0L;   // 点按钮时前台窗口所属进程
+    private static volatile long mcMainHwnd = 0L;  // Minecraft 主窗口 HWND（主线程取一次后缓存）
 
     /** 开始捕获（重复调用会重启会话）。 */
     public static synchronized void start() {
@@ -69,6 +72,8 @@ public final class WindowInfoProbe {
             long fg = getForegroundWindow();
             lastSeenHwnd = fg;
             editorHwnd = fg; // 点按钮时的前台窗口 = 承载编辑器页面的浏览器窗口
+            editorPid = pidOfWindow(fg);
+            requestMcMainHandle();
             state = "waiting";
             text = "";
             running = true;
@@ -85,6 +90,7 @@ public final class WindowInfoProbe {
     /** 停止当前捕获。 */
     public static synchronized void cancel() {
         cancelInternal();
+        session++; // 作废已排队的自动最小化任务
         if ("waiting".equals(state)) {
             state = "idle";
             text = "";
@@ -140,7 +146,7 @@ public final class WindowInfoProbe {
                 }
             }
         }
-        if (running) {
+        if (running && session == sid) {
             running = false;
             state = "timeout";
             text = "未检测到焦点切换（60 秒超时）。请确认已切换到目标窗口。";
@@ -167,24 +173,48 @@ public final class WindowInfoProbe {
                 scheduler = sch;
             }
             sch.schedule(() -> {
-                if (session != sid) return; // 会话已重启，旧任务的窗口引用作废
-                if (editor != 0L && !isShellWindow(editor)) {
+                if (session != sid) return; // 会话已重启/取消，旧任务的窗口引用作废
+                final int firePid = pidOfWindow(editor);
+                final boolean editorValid = editor != 0L && editorPid > 0
+                        && firePid == editorPid          // 句柄未被系统回收给别的窗口
+                        && firePid != myPid()            // 不是本模组自己的窗口
+                        && !isShellWindow(editor)
+                        && isTopLevelWindow(editor);
+                if (editorValid) {
                     showMinimize(editor);
                 }
-                showMinimize(minecraftMainHandle());
+                showMinimize(mcMainHwnd);
             }, MINIMIZE_DELAY_MS, TimeUnit.MILLISECONDS);
         } catch (Throwable ignored) {
         }
     }
 
-    /** Minecraft 主窗口句柄：先把 GLFW 窗口转成 Win32 HWND，再交给 ShowWindow。 */
-    private static long minecraftMainHandle() {
+    /** 主线程取一次 Minecraft 主窗口 HWND 并缓存，避免在调度线程碰 GLFW。 */
+    private static void requestMcMainHandle() {
         try {
-            long glfw = net.minecraft.client.Minecraft.getInstance().getWindow().handle();
-            return org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(glfw);
+            final net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc == null) return;
+            mc.execute(() -> {
+                try {
+                    long glfw = mc.getWindow().handle();
+                    if (glfw != 0L) {
+                        mcMainHwnd = org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(glfw);
+                    }
+                } catch (Throwable ignored) {
+                }
+            });
         } catch (Throwable ignored) {
         }
-        return 0L;
+    }
+
+    /** 是否为顶层窗口（GetAncestor(hwnd, GA_ROOT) == hwnd）。 */
+    private static boolean isTopLevelWindow(long hwnd) {
+        if (!ready() || hwnd == 0L) return false;
+        try {
+            return ((long) Win.getAncestor.invoke(hwnd, GA_ROOT)) == hwnd;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** 任务栏/桌面/开始菜单等外壳窗口：点任务栏切应用时会短暂成为前台，不应被当成目标采集。 */
