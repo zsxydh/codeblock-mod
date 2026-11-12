@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit;
  * 规则：
  * - 只认焦点切换（GetForegroundWindow 值变化），同一窗口停留不重复采集；
  * - 本进程（Minecraft 主窗口 + 本模组派生的所有小窗口）自过滤，不采集；
- * - 采集完成约 2 秒后按配置最小化目标窗口的主窗口与承载编辑器页面的浏览器窗口；
+ * - 采集完成约 2 秒后自动最小化：承载编辑器页面的浏览器窗口（整窗）+ Minecraft 客户端主窗口；
+ *   本模组派生的镜像小窗口与其他应用一律不动；只有一个总开关；
  * - 轮询在独立守护线程，原生调用走 FFM（user32/kernel32），不阻塞渲染线程。
  *
  * 配置：config/codeblock/window-info.properties（首次运行自动生成，可改）。
@@ -35,8 +36,12 @@ public final class WindowInfoProbe {
     private WindowInfoProbe() {
     }
 
-    private static final int GA_ROOTOWNER = 3;
     private static final int SW_MINIMIZE = 6;
+    private static final String DEFAULT_CONFIG =
+            "# 窗口信息采集：采集完成后自动最小化（改完重进一次编辑器生效）\n"
+          + "# 最小化范围固定为：承载编辑器页面的浏览器窗口 + Minecraft 客户端主窗口\n"
+          + "# 本模组派生的镜像小窗口与其他应用不受影响\n"
+          + "autoMinimize=true\n";
     private static final int PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
     private static volatile String state = "idle";   // idle / waiting / captured / timeout / unsupported
@@ -47,9 +52,8 @@ public final class WindowInfoProbe {
     private static Thread watcher = null;
     private static ScheduledExecutorService scheduler = null;
 
-    private static volatile boolean minimizeCaptured = true;
-    private static volatile boolean minimizeEditor = true;
-    private static volatile int minimizeDelayMs = 2000;
+    private static volatile boolean autoMinimize = true;
+    private static final int MINIMIZE_DELAY_MS = 2000;
 
     /** 开始捕获（重复调用会重启会话）。 */
     public static synchronized void start() {
@@ -117,7 +121,7 @@ public final class WindowInfoProbe {
                         state = "captured";
                         running = false;
                         System.out.println("[CodeBlockMod] 窗口信息采集完成:\n" + info);
-                        scheduleMinimize(fg);
+                        scheduleMinimize();
                         return;
                     }
                     // 本进程窗口（MC 主窗口 / 派生小窗口 / 内嵌浏览器）→ 自过滤，继续等
@@ -141,12 +145,15 @@ public final class WindowInfoProbe {
         }
     }
 
-    private static void scheduleMinimize(long capturedHwnd) {
-        final boolean minCaptured = minimizeCaptured;
-        final boolean minEditor = minimizeEditor;
-        final int delay = minimizeDelayMs;
+    /**
+     * 采集完成后延迟最小化两个窗口：
+     * 1) 承载编辑器页面的浏览器窗口（整个顶层窗口，连同它的其它标签页）；
+     * 2) Minecraft 客户端主窗口。
+     * 本模组派生的镜像小窗口、被采集的目标窗口、其他应用都不动。
+     */
+    private static void scheduleMinimize() {
+        if (!autoMinimize) return;
         final long editor = editorHwnd;
-        if (!minCaptured && !minEditor) return;
         try {
             ScheduledExecutorService sch = scheduler;
             if (sch == null) {
@@ -157,16 +164,22 @@ public final class WindowInfoProbe {
                 });
                 scheduler = sch;
             }
-            if (minCaptured) {
-                final long root = rootOwner(capturedHwnd);
-                sch.schedule(() -> showMinimize(root == 0L ? capturedHwnd : root), delay, TimeUnit.MILLISECONDS);
-            }
-            if (minEditor && editor != 0L && pidOfWindow(editor) != myPid()) {
-                // 编辑器浏览器若属于本进程（游戏内嵌浏览器）则跳过，避免误最小化游戏窗口
-                sch.schedule(() -> showMinimize(editor), delay, TimeUnit.MILLISECONDS);
-            }
+            sch.schedule(() -> {
+                showMinimize(editor);
+                showMinimize(minecraftMainHandle());
+            }, MINIMIZE_DELAY_MS, TimeUnit.MILLISECONDS);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Minecraft 主窗口句柄：先把 GLFW 窗口转成 Win32 HWND，再交给 ShowWindow。 */
+    private static long minecraftMainHandle() {
+        try {
+            long glfw = net.minecraft.client.Minecraft.getInstance().getWindow().handle();
+            return org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(glfw);
+        } catch (Throwable ignored) {
+        }
+        return 0L;
     }
 
     /** 任务栏/桌面/开始菜单等外壳窗口：点任务栏切应用时会短暂成为前台，不应被当成目标采集。 */
@@ -207,27 +220,21 @@ public final class WindowInfoProbe {
             Path f = FabricLoader.getInstance().getConfigDir().resolve("codeblock").resolve("window-info.properties");
             if (!Files.exists(f)) {
                 Files.createDirectories(f.getParent());
-                String defaults = "# 窗口信息采集：采集完成后的自动最小化开关（改完重进一次编辑器生效）\n"
-                        + "# 是否最小化被采集窗口的主窗口\n"
-                        + "minimize.captured=true\n"
-                        + "# 是否最小化承载编辑器页面的浏览器窗口\n"
-                        + "minimize.editorBrowser=true\n"
-                        + "# 采集完成后延迟多少毫秒再最小化\n"
-                        + "minimize.delayMs=2000\n";
-                Files.writeString(f, defaults, StandardCharsets.UTF_8);
+                Files.writeString(f, DEFAULT_CONFIG, StandardCharsets.UTF_8);
             }
             Properties p = new Properties();
             try (java.io.InputStream in = Files.newInputStream(f)) {
                 p.load(in);
             }
-            minimizeCaptured = Boolean.parseBoolean(p.getProperty("minimize.captured", "true").trim());
-            minimizeEditor = Boolean.parseBoolean(p.getProperty("minimize.editorBrowser", "true").trim());
-            int d = 2000;
-            try {
-                d = Integer.parseInt(p.getProperty("minimize.delayMs", "2000").trim());
-            } catch (NumberFormatException ignored) {
+            if (!p.containsKey("autoMinimize")) {
+                // 旧版的两个拆分开关不再生效，重写为单开关
+                Files.writeString(f, DEFAULT_CONFIG, StandardCharsets.UTF_8);
+                p.clear();
+                try (java.io.InputStream in = Files.newInputStream(f)) {
+                    p.load(in);
+                }
             }
-            minimizeDelayMs = Math.max(0, Math.min(10_000, d));
+            autoMinimize = Boolean.parseBoolean(p.getProperty("autoMinimize", "true").trim());
         } catch (Throwable ignored) {
         }
     }
@@ -401,15 +408,6 @@ public final class WindowInfoProbe {
             return ((int) Win.isZoomed.invoke(hwnd)) != 0;
         } catch (Throwable t) {
             return false;
-        }
-    }
-
-    private static long rootOwner(long hwnd) {
-        if (!ready()) return 0L;
-        try {
-            return (long) Win.getAncestor.invoke(hwnd, GA_ROOTOWNER);
-        } catch (Throwable t) {
-            return 0L;
         }
     }
 
