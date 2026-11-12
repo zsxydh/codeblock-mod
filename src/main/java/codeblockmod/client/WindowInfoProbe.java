@@ -38,7 +38,7 @@ public final class WindowInfoProbe {
 
     private static final int SW_MINIMIZE = 6;
     private static final String DEFAULT_CONFIG =
-            "# 窗口信息采集：采集完成后自动最小化（改完重进一次编辑器生效）\n"
+            "# 窗口信息采集：采集完成后自动最小化（每次点按钮重新读取，无需重启）\n"
           + "# 最小化范围固定为：承载编辑器页面的浏览器窗口 + Minecraft 客户端主窗口\n"
           + "# 本模组派生的镜像小窗口与其他应用不受影响\n"
           + "autoMinimize=true\n";
@@ -50,6 +50,7 @@ public final class WindowInfoProbe {
     private static volatile long lastSeenHwnd = 0L;
     private static volatile long editorHwnd = 0L;
     private static Thread watcher = null;
+    private static volatile int session = 0;   // 每次开始捕获 +1，旧会话的残余任务据此作废
     private static ScheduledExecutorService scheduler = null;
 
     private static volatile boolean autoMinimize = true;
@@ -71,7 +72,8 @@ public final class WindowInfoProbe {
             state = "waiting";
             text = "";
             running = true;
-            watcher = new Thread(WindowInfoProbe::watchLoop, "codeblock-window-info");
+            final int sid = ++session;
+            watcher = new Thread(() -> watchLoop(sid), "codeblock-window-info");
             watcher.setDaemon(true);
             watcher.start();
         } catch (Throwable t) {
@@ -104,9 +106,9 @@ public final class WindowInfoProbe {
 
     // ===== 采集循环（独立守护线程）=====
 
-    private static void watchLoop() {
+    private static void watchLoop(int sid) {
         long deadline = System.currentTimeMillis() + 60_000L;
-        while (running && System.currentTimeMillis() < deadline) {
+        while (running && session == sid && System.currentTimeMillis() < deadline) {
             try {
                 long fg = getForegroundWindow();
                 if (fg != 0L && fg != lastSeenHwnd) {
@@ -121,7 +123,7 @@ public final class WindowInfoProbe {
                         state = "captured";
                         running = false;
                         System.out.println("[CodeBlockMod] 窗口信息采集完成:\n" + info);
-                        scheduleMinimize();
+                        scheduleMinimize(sid);
                         return;
                     }
                     // 本进程窗口（MC 主窗口 / 派生小窗口 / 内嵌浏览器）→ 自过滤，继续等
@@ -151,7 +153,7 @@ public final class WindowInfoProbe {
      * 2) Minecraft 客户端主窗口。
      * 本模组派生的镜像小窗口、被采集的目标窗口、其他应用都不动。
      */
-    private static void scheduleMinimize() {
+    private static void scheduleMinimize(final int sid) {
         if (!autoMinimize) return;
         final long editor = editorHwnd;
         try {
@@ -165,7 +167,10 @@ public final class WindowInfoProbe {
                 scheduler = sch;
             }
             sch.schedule(() -> {
-                showMinimize(editor);
+                if (session != sid) return; // 会话已重启，旧任务的窗口引用作废
+                if (editor != 0L && !isShellWindow(editor)) {
+                    showMinimize(editor);
+                }
                 showMinimize(minecraftMainHandle());
             }, MINIMIZE_DELAY_MS, TimeUnit.MILLISECONDS);
         } catch (Throwable ignored) {
