@@ -4,178 +4,549 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>代码方块 · 图形化编辑器</title>
+<script>
+  // 主题令牌要在首帧前落地，避免刷新时闪一下默认配色
+  (function () {
+    var t = "glass";
+    try { t = localStorage.getItem("cb-theme") || "glass"; } catch (e) {}
+    if (["glass", "win10", "win7", "skeuo"].indexOf(t) < 0) t = "glass";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
 <script src="/blockly/blockly.min.js"></script>
 <style>
-  html, body { margin: 0; height: 100%; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; overflow: hidden; background: #1e1e1e; }
+  /* ========== 主题令牌 ========== */
+  :root {
+    --font: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    --mono: Consolas, Menlo, "Courier New", monospace;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --dur: 150ms;
+  }
+  /* 1. 毛玻璃（默认） */
+  html[data-theme="glass"] {
+    --bg: radial-gradient(1100px 720px at 18% -10%, #26344c 0%, #141a24 46%, #0b0e14 100%);
+    --text: #e9eef7;
+    --muted: #94a2b8;
+    --accent: #6aa6ff;
+    --accent-soft: rgba(106,166,255,0.18);
+    --bar-bg: rgba(20,26,36,0.55);
+    --panel: rgba(28,36,50,0.52);
+    --panel-2: rgba(14,19,27,0.62);
+    --border: rgba(255,255,255,0.12);
+    --border-strong: rgba(255,255,255,0.22);
+    --shadow: 0 18px 44px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.09);
+    --bar-shadow: 0 1px 0 rgba(255,255,255,0.06), 0 8px 24px rgba(0,0,0,0.35);
+    --btn-bg: rgba(255,255,255,0.07);
+    --btn-bg-hover: rgba(255,255,255,0.13);
+    --btn-text: #dce6f5;
+    --btn-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+    --primary-bg: linear-gradient(180deg, #6aa6ff, #3f7fe6);
+    --primary-text: #08111f;
+    --ws-bg: #10151d;
+    --grid-colour: #b9c6d9;
+    --toolbox-bg: rgba(16,21,29,0.72);
+    --toolbox-text: #cdd8e7;
+    --hover: rgba(255,255,255,0.07);
+    --status-bg: rgba(11,14,20,0.6);
+    --console-bg: rgba(8,10,14,0.82);
+    --console-text: #c6d3e4;
+    --console-err: #ff8f8f;
+    --scroll: rgba(255,255,255,0.22);
+    --blur: blur(16px) saturate(140%);
+    --logo-bg: linear-gradient(145deg, #6aa6ff, #58d8b5);
+  }
+  /* 2. Win10 扁平 */
+  html[data-theme="win10"] {
+    --bg: #f3f3f3;
+    --text: #1f1f1f;
+    --muted: #6b6b6b;
+    --accent: #0078d7;
+    --accent-soft: rgba(0,120,215,0.12);
+    --bar-bg: #ffffff;
+    --panel: #ffffff;
+    --panel-2: #fafafa;
+    --border: #d6d6d6;
+    --border-strong: #b9b9b9;
+    --shadow: none;
+    --bar-shadow: none;
+    --btn-bg: #f7f7f7;
+    --btn-bg-hover: #eaeaea;
+    --btn-text: #1f1f1f;
+    --btn-shadow: none;
+    --primary-bg: #0078d7;
+    --primary-text: #ffffff;
+    --ws-bg: #ffffff;
+    --grid-colour: #e2e2e2;
+    --toolbox-bg: #f3f3f3;
+    --toolbox-text: #1f1f1f;
+    --hover: rgba(0,0,0,0.06);
+    --status-bg: #f3f3f3;
+    --console-bg: #ffffff;
+    --console-text: #333333;
+    --console-err: #c62828;
+    --scroll: rgba(0,0,0,0.28);
+    --blur: none;
+    --radius: 0px;
+    --radius-sm: 0px;
+    --logo-bg: #0078d7;
+  }
+  /* 3. Win7 怀旧 */
+  html[data-theme="win7"] {
+    --bg: #dce6f2;
+    --text: #14202c;
+    --muted: #4d6275;
+    --accent: #2f6fb5;
+    --accent-soft: rgba(47,111,181,0.14);
+    --bar-bg: linear-gradient(180deg, #f8fcff 0%, #dcebfb 42%, #c6def6 58%, #e6f2fd 100%);
+    --panel: linear-gradient(180deg, #fdfefe, #e9f0f8);
+    --panel-2: #eef4fa;
+    --border: #9db3c9;
+    --border-strong: #7796b4;
+    --shadow: 0 6px 18px rgba(23,58,94,0.22), inset 0 1px 0 #ffffff;
+    --bar-shadow: 0 1px 0 #ffffff inset, 0 1px 2px rgba(23,58,94,0.28);
+    --btn-bg: linear-gradient(180deg, #fbfdff 0%, #e6f0fa 48%, #d3e4f5 52%, #eef6fe 100%);
+    --btn-bg-hover: linear-gradient(180deg, #ffffff 0%, #eef7ff 48%, #dceafb 52%, #f6fbff 100%);
+    --btn-text: #14202c;
+    --btn-shadow: inset 0 1px 0 #ffffff, inset 0 -1px 0 rgba(23,58,94,0.12);
+    --primary-bg: linear-gradient(180deg, #7fb8ec 0%, #3a7fc4 50%, #2b66a6 52%, #5b9bd8 100%);
+    --primary-text: #ffffff;
+    --ws-bg: #f7fbff;
+    --grid-colour: #cfdce9;
+    --toolbox-bg: linear-gradient(180deg, #f4f9fe, #e2edf8);
+    --toolbox-text: #14202c;
+    --hover: rgba(47,111,181,0.12);
+    --status-bg: linear-gradient(180deg, #eef5fc, #dfeaf6);
+    --console-bg: #f4f8fc;
+    --console-text: #24313d;
+    --console-err: #b32020;
+    --scroll: rgba(40,80,120,0.35);
+    --blur: none;
+    --radius: 6px;
+    --radius-sm: 4px;
+    --logo-bg: linear-gradient(180deg, #8ec4f0, #2f6fb5);
+  }
+  /* 4. 超级拟物 */
+  html[data-theme="skeuo"] {
+    --bg: radial-gradient(900px 600px at 50% -10%, #5a4a37 0%, #3b2f24 55%, #241c15 100%);
+    --text: #f4e8cd;
+    --muted: #bda98a;
+    --accent: #d9b25c;
+    --accent-soft: rgba(217,178,92,0.18);
+    --bar-bg: linear-gradient(180deg, #6b5942 0%, #4a3c2c 45%, #33291e 55%, #574733 100%);
+    --panel: linear-gradient(180deg, #57482f, #352a1e);
+    --panel-2: #2a2118;
+    --border: #191309;
+    --border-strong: #0d0a05;
+    --shadow: 0 14px 30px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,236,190,0.28), inset 0 -2px 6px rgba(0,0,0,0.55);
+    --bar-shadow: 0 2px 0 rgba(255,236,190,0.15) inset, 0 4px 12px rgba(0,0,0,0.6);
+    --btn-bg: linear-gradient(180deg, #cbb489 0%, #9c8258 46%, #7a6240 54%, #5c4a30 100%);
+    --btn-bg-hover: linear-gradient(180deg, #e0cba0 0%, #ae9366 46%, #8a7048 54%, #6b5638 100%);
+    --btn-text: #1b1309;
+    --btn-shadow: inset 0 1px 0 rgba(255,246,214,0.75), inset 0 -2px 3px rgba(0,0,0,0.45), 0 2px 3px rgba(0,0,0,0.5);
+    --primary-bg: linear-gradient(180deg, #f3d98b 0%, #d3a83f 46%, #a87e24 54%, #7d5a14 100%);
+    --primary-text: #221703;
+    --ws-bg: #241d15;
+    --grid-colour: #7a6448;
+    --toolbox-bg: linear-gradient(180deg, #4b3d2b, #2e2418);
+    --toolbox-text: #e8d6b2;
+    --hover: rgba(255,231,178,0.12);
+    --status-bg: linear-gradient(180deg, #3a2f22, #241c14);
+    --console-bg: #1a140e;
+    --console-text: #d8c39a;
+    --console-err: #ff9d6b;
+    --scroll: rgba(255,231,178,0.35);
+    --blur: none;
+    --radius: 8px;
+    --radius-sm: 5px;
+    --logo-bg: linear-gradient(180deg, #f0d58b, #8a6a24);
+  }
+
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    font-family: var(--font);
+    color: var(--text);
+    background: var(--bg);
+  }
   #wrap { display: flex; flex-direction: column; height: 100vh; }
+
+  /* ========== 顶栏 ========== */
   #bar {
-    padding: 5px 8px;
-    background: #2b2b2b;
-    color: #eee;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-    flex-shrink: 0;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 8px 12px;
+    background: var(--bar-bg);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--bar-shadow);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+    flex-shrink: 0; position: relative; z-index: 5;
     box-sizing: border-box;
-    min-height: 34px;
   }
-  #bar > strong { font-size: 13px; white-space: nowrap; }
-  #bar button {
-    font-size: 12px; padding: 4px 10px;
-    border: none; border-radius: 4px; cursor: pointer;
-    background: #4a90d9; color: #fff; white-space: nowrap;
+  .brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .brand .logo {
+    width: 22px; height: 22px; border-radius: var(--radius-sm);
+    background: var(--logo-bg); display: grid; place-items: center;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 1px 2px rgba(0,0,0,0.4);
+    flex: none;
   }
-  #bar button:hover { background: #5a9fe9; }
-  #bar button#clear { background: #c44; }
-  #bar button#clear:hover { background: #d55; }
-  #bar button#compile { background: #3a8f5a; }
-  #bar button#compile:hover { background: #46a86b; }
-  #bar button#source { background: #8b5a00; }
-  #bar button#source:hover { background: #a06b10; }
-  #bar .hint { font-size: 11px; color: #9ad; margin-left: auto; white-space: nowrap; }
-  #blockly { flex: 1; min-height: 0; position: relative; }
-  /* 确保 Blockly 工具箱和工作区不重叠 */
+  .brand .logo svg { width: 13px; height: 13px; stroke: #fff; fill: none; stroke-width: 2; }
+  #editorTitle { font-size: 13px; font-weight: 600; letter-spacing: 0.01em; }
+  .group { display: flex; align-items: center; gap: 6px; }
+  .sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; flex: none; }
+  .spacer { flex: 1 1 auto; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; padding: 0 10px;
+    font: 500 12px/1 var(--font);
+    color: var(--btn-text);
+    background: var(--btn-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--btn-shadow);
+    cursor: pointer; white-space: nowrap;
+    transition: background var(--dur) ease, border-color var(--dur) ease, transform var(--dur) ease;
+  }
+  .btn:hover { background: var(--btn-bg-hover); border-color: var(--border-strong); }
+  .btn:active { transform: translateY(1px); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn svg { width: 15px; height: 15px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .btn.primary {
+    background: var(--primary-bg); color: var(--primary-text);
+    border-color: transparent; font-weight: 600;
+  }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.danger { color: #d9534f; }
+  html[data-theme="glass"] .btn.danger,
+  html[data-theme="skeuo"] .btn.danger { color: #ff9b9b; }
+
+  .icon-btn { width: 28px; padding: 0; justify-content: center; }
+
+  .theme-switch { display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel-2); }
+  .theme-btn {
+    width: 26px; height: 24px; display: grid; place-items: center;
+    border: 1px solid transparent; border-radius: calc(var(--radius-sm) - 2px);
+    background: transparent; color: var(--muted); cursor: pointer;
+    transition: background var(--dur) ease, color var(--dur) ease;
+  }
+  .theme-btn:hover { background: var(--hover); color: var(--text); }
+  .theme-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--border); }
+  .theme-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .theme-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  #langSel {
+    height: 28px; padding: 0 6px;
+    font: 12px var(--font);
+    color: var(--btn-text); background: var(--btn-bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    cursor: pointer; outline: none;
+  }
+  #langSel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  /* ========== 改名条 ========== */
+  #renameBox {
+    display: none; padding: 8px 12px; gap: 8px; align-items: center;
+    background: var(--panel-2); border-bottom: 1px solid var(--border);
+    font-size: 12px; color: var(--text); flex-shrink: 0;
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  }
+  #renameBox input {
+    height: 26px; padding: 0 8px; font: 12px var(--font);
+    color: var(--text); background: var(--btn-bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm); outline: none;
+  }
+  #renameBox input:focus { border-color: var(--accent); }
+  #renameBox button {
+    height: 26px; padding: 0 10px; font: 500 12px var(--font); cursor: pointer;
+    color: var(--btn-text); background: var(--btn-bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+  }
+  #renameMsg { color: var(--muted); }
+
+  /* ========== 积木区 ========== */
+  #stage { flex: 1; min-height: 0; position: relative; display: flex; }
+  #blockly { flex: 1; min-height: 0; position: relative; background: var(--ws-bg); }
+  #viewTools {
+    position: absolute; right: 12px; bottom: 12px; z-index: 4;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  #viewTools .btn { background: var(--panel); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+  #viewTools .btn:hover { background: var(--btn-bg-hover); }
+
+  /* ========== 状态栏 ========== */
+  #status {
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 12px; min-height: 24px;
+    font-size: 11px; color: var(--muted);
+    background: var(--status-bg); border-top: 1px solid var(--border);
+    flex-shrink: 0;
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  }
+  #status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+  #status .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #status.err .msg { color: var(--console-err); }
+  #status.err .dot { background: var(--console-err); }
+  #status .ver { font: 10px var(--mono); color: var(--muted); opacity: .7; }
+
+  /* ========== 控制台 ========== */
+  #console {
+    display: none; flex-direction: column;
+    height: 32%; min-height: 90px;
+    background: var(--console-bg); border-top: 1px solid var(--border);
+    box-shadow: 0 -8px 24px rgba(0,0,0,0.28);
+    flex-shrink: 0; position: relative;
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  }
+  #consoleResizer {
+    position: absolute; top: -3px; left: 0; right: 0; height: 7px;
+    cursor: ns-resize; z-index: 3;
+  }
+  #consoleResizer::after {
+    content: ""; position: absolute; left: 50%; top: 3px; width: 42px; height: 3px;
+    transform: translateX(-50%); border-radius: 2px; background: var(--border-strong); opacity: .55;
+  }
+  #consoleResizer:hover::after { opacity: 1; }
+  #console .head {
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  #console .title {
+    flex: 1; font: 600 11px var(--font);
+    letter-spacing: .09em; text-transform: uppercase; color: var(--muted);
+  }
+  #console .head button {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 24px; padding: 0 8px;
+    font: 500 11px var(--font); cursor: pointer;
+    color: var(--btn-text); background: var(--btn-bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+  }
+  #console .head button:hover { background: var(--btn-bg-hover); }
+  #console .head button svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  #consoleText {
+    flex: 1; margin: 0; padding: 8px 12px; overflow: auto;
+    font: 12px/1.55 var(--mono); color: var(--console-text);
+    white-space: pre-wrap; word-break: break-word;
+  }
+  #consoleText .err { color: var(--console-err); }
+
+  /* ========== Blockly 主题化 ========== */
   .blocklyToolboxDiv {
     overflow-y: auto !important;
     min-width: 200px !important;
     max-width: 280px !important;
+    background: var(--toolbox-bg) !important;
+    color: var(--toolbox-text) !important;
+    border-right: 1px solid var(--border);
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   }
-  .blocklyWorkspace {
-    left: 0 !important;
-  }
-  /* 工具箱里每个积木项之间留足间距，防止 statement 积木文字重叠 */
+  .blocklyTreeLabel { color: var(--toolbox-text) !important; font-family: var(--font) !important; font-size: 12px !important; }
+  .blocklyTreeRow { border-radius: var(--radius-sm); margin: 1px 4px !important; }
+  .blocklyTreeRow:hover { background: var(--hover) !important; }
+  .blocklyTreeSelected { background: var(--accent-soft) !important; }
+  .blocklyMainBackground { fill: var(--ws-bg) !important; }
+  .blocklyScrollbarHandle { fill: var(--scroll) !important; }
+  .blocklyWorkspace { left: 0 !important; }
   .blocklyToolboxContents > .blocklyTreeRow {
-    min-height: 28px !important;
-    line-height: 20px !important;
+    min-height: 28px !important; line-height: 20px !important;
   }
-  .blocklyToolboxContents .blocklyBlockCanvas {
-    overflow: visible !important;
-  }
-  /* 积木文字不溢出 */
+  .blocklyToolboxContents .blocklyBlockCanvas { overflow: visible !important; }
   .blocklyText {
-    font-size: 11px !important;
-    white-space: nowrap !important;
-    overflow: visible !important;
+    font-size: 11px !important; white-space: nowrap !important; overflow: visible !important;
   }
-  .blocklyBlockCanvas {
-    transform-origin: 0 0 !important;
-  }
-  #status {
-    padding: 3px 10px; font-size: 11px;
-    background: #111; color: #6c6;
-    min-height: 16px; flex-shrink: 0;
-    border-top: 1px solid #333;
-  }
-  #status.err { color: #f77; }
-  #console {
-    display: none;
-    flex-direction: column;
-    height: 32%;
-    background: #000; color: #0f0;
-    font-family: Consolas, Menlo, "Courier New", monospace;
-    font-size: 12px; flex-shrink: 0;
-    border-top: 1px solid #444;
-  }
-  #console .head {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 2px 8px; background: #222; color: #ccc; font-size: 11px;
-  }
-  #console .head button {
-    font-size: 11px; padding: 1px 8px; background: #444; color: #fff;
-    border: none; border-radius: 3px; cursor: pointer;
-  }
-  #console pre {
-    margin: 0; padding: 6px 8px; overflow: auto;
-    white-space: pre-wrap; word-break: break-all; flex: 1;
-  }
-  #console pre.err { color: #f77; }
+  .blocklyBlockCanvas { transform-origin: 0 0 !important; }
 
-  /* V3.37 图标选择器 */
+  /* ========== 图标选择器 ========== */
   #iconPicker {
     display: none; position: fixed; z-index: 1200; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    flex-direction: column; max-width: 440px; width: 88%; background: #1b1b1b; border: 1px solid #555;
-    border-radius: 8px; overflow: hidden; box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    flex-direction: column; max-width: 440px; width: 88%;
+    background: var(--panel); border: 1px solid var(--border-strong);
+    border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow);
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   }
   #iconPicker .head {
-    display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
-    background: #262626; border-bottom: 1px solid #444; font-size: 13px; color: #ddd;
+    display: flex; justify-content: space-between; align-items: center; padding: 10px 12px;
+    border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text);
   }
   #iconPicker .head button {
-    background: #333; color: #ccc; border: 1px solid #555; border-radius: 4px; padding: 2px 10px; cursor: pointer;
+    height: 26px; padding: 0 10px; font: 12px var(--font); cursor: pointer;
+    color: var(--btn-text); background: var(--btn-bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
   }
-  #iconList {
-    max-height: 320px; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px;
-  }
+  #iconList { max-height: 320px; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px; }
   #iconList .icon-item {
-    background: #262626; border: 1px solid #444; border-radius: 6px; padding: 8px 6px; cursor: pointer;
-    font-size: 12px; color: #ccc; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    padding: 8px 6px; cursor: pointer; text-align: center;
+    font-size: 12px; color: var(--text); background: var(--btn-bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  #iconList .icon-item:hover { background: #333; border-color: #00b8d4; color: #fff; }
-  #iconList .icon-empty {
-    grid-column: 1 / -1; color: #888; font-size: 12px; padding: 10px; line-height: 1.7; text-align: center;
-  }
+  #iconList .icon-item:hover { background: var(--btn-bg-hover); border-color: var(--accent); }
+  #iconList .icon-empty { grid-column: 1 / -1; color: var(--muted); font-size: 12px; padding: 10px; line-height: 1.7; text-align: center; }
 
-  /* 源码编辑弹窗 */
+  /* ========== 源码弹窗 ========== */
   #sourceOverlay {
     display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.62); z-index: 1000; align-items: center; justify-content: center;
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
   }
   #sourcePanel {
-    width: 80%; height: 80%; background: #1e1e1e; border-radius: 8px;
-    display: flex; flex-direction: column; border: 1px solid #444;
+    width: 80%; height: 80%; display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--border-strong);
+    border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
   }
   #sourcePanel .head {
     display: flex; justify-content: space-between; align-items: center;
-    padding: 6px 12px; background: #2b2b2b; color: #eee; font-size: 13px;
-    border-radius: 8px 8px 0 0;
+    padding: 8px 12px; border-bottom: 1px solid var(--border);
+    color: var(--text); font-size: 13px; flex-shrink: 0;
+    background: var(--bar-bg);
   }
   #sourcePanel .head button {
-    font-size: 12px; padding: 3px 12px; background: #4a90d9; color: #fff;
-    border: none; border-radius: 4px; cursor: pointer;
+    height: 26px; margin-left: 6px; padding: 0 12px; font: 12px var(--font); cursor: pointer;
+    color: var(--btn-text); background: var(--btn-bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
   }
+  #sourcePanel .head button:hover { background: var(--btn-bg-hover); }
+  #sourcePanel .head button#sourceSave { background: var(--primary-bg); color: var(--primary-text); border-color: transparent; }
   #sourcePanel textarea {
     flex: 1; margin: 8px; padding: 10px;
-    background: #0d0d0d; color: #d4d4d4; border: 1px solid #444; border-radius: 4px;
-    font-family: Consolas, "Courier New", monospace; font-size: 13px;
-    resize: none; outline: none; tab-size: 4;
+    color: var(--console-text); background: var(--console-bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    font: 13px var(--mono); resize: none; outline: none; tab-size: 4;
     white-space: pre; overflow: auto;
   }
-  #sourcePanel textarea:focus { border-color: #4a90d9; }
+  #sourcePanel textarea:focus { border-color: var(--accent); }
 
-  /* 提示：中文输入法 */
   #imeHint {
-    display: none; position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
-    background: rgba(60,60,60,0.95); color: #ddd; padding: 6px 16px;
-    border-radius: 4px; font-size: 11px; z-index: 999; pointer-events: none;
-    border: 1px solid #666;
+    display: none; position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%);
+    padding: 6px 16px; font-size: 11px; z-index: 999; pointer-events: none;
+    color: var(--text); background: var(--panel);
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  }
+
+  @media (max-width: 900px) {
+    #bar { gap: 6px; }
+    .btn span { display: none; }
+    .btn { width: 28px; padding: 0; justify-content: center; }
   }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <div id="bar">
-    <strong id="editorTitle">代码方块编辑器</strong>
-    <button id="save">保存并应用</button>
-    <button id="compile">编译</button>
-    <button id="source">编辑源码</button>
-    <button id="clear">清空</button>
-    <button id="openBrowser">🌐 在浏览器打开</button>
-    <button id="detectScreen">🔍 检测全部界面</button>
-    <button id="windowProbe">🪟 检测窗口信息</button>
-    <button id="regionSelect">🔲 框选区域</button>
-    <button id="openJava">📄 用默认应用打开 Java 代码</button>
-    <button id="openFolder">📂 打开代码文件夹</button>
-    <select id="langSel" title="Language / 语言"></select>
-    <span class="hint" id="info"></span>
+  <div id="bar" role="toolbar" aria-label="编辑器工具栏">
+    <div class="brand">
+      <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 12l5 6M15 6l5 6-5 6"/></svg></span>
+      <span id="editorTitle">代码方块编辑器</span>
+    </div>
+    <span class="sep"></span>
+    <div class="group">
+      <button id="save" class="btn primary" title="把当前积木保存为代码并立即编译（Ctrl+S）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+        <span class="label">保存并应用</span>
+      </button>
+      <button id="compile" class="btn" title="只编译，不重新生成代码（查看语法/编译错误）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5v13l10-6.5-10-6.5Z"/></svg>
+        <span class="label">编译</span>
+      </button>
+      <button id="source" class="btn" title="直接编辑这个方块对应的 Java 源码">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z"/><path d="M14 2v6h6M10 13l-2 2 2 2M14 13l2 2-2 2"/></svg>
+        <span class="label">编辑源码</span>
+      </button>
+      <button id="clear" class="btn danger" title="清空工作区里的所有积木（不会自动保存）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+        <span class="label">清空</span>
+      </button>
+    </div>
+    <span class="sep"></span>
+    <div class="group">
+      <button id="openBrowser" class="btn" title="在系统默认浏览器里打开这个方块的编辑器">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
+        <span class="label">在浏览器打开</span>
+      </button>
+      <button id="detectScreen" class="btn" title="列出游戏里所有界面类名，用于「复刻界面」积木，结果显示在控制台">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="M3 13l9 5 9-5"/></svg>
+        <span class="label">检测全部界面</span>
+      </button>
+      <button id="windowProbe" class="btn" title="点一下后切到任意目标窗口，读取该窗口的标题/进程/句柄/矩形并输出到控制台">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8h18"/><circle cx="15" cy="14" r="3"/><path d="M15 11v-1M15 18v-1M12 14h-1M19 14h-1"/></svg>
+        <span class="label">检测窗口信息</span>
+      </button>
+      <button id="regionSelect" class="btn" title="在游戏画面上拖框选区，自动把坐标写回「区域镜像」积木">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v15a3 3 0 0 0 3 3h12"/><path d="M3 6h15a3 3 0 0 1 3 3v12"/></svg>
+        <span class="label">框选区域</span>
+      </button>
+    </div>
+    <span class="sep"></span>
+    <div class="group">
+      <button id="openJava" class="btn" title="用系统默认程序打开这个方块生成的 .java 文件">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z"/><path d="M14 2v6h6M9 18c2.5 0 2.5-2 2.5-4V9"/></svg>
+        <span class="label">打开 Java 代码</span>
+      </button>
+      <button id="openFolder" class="btn" title="打开存放脚本源码的文件夹">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+        <span class="label">打开代码文件夹</span>
+      </button>
+    </div>
+    <span class="spacer"></span>
+    <div class="group">
+      <select id="langSel" title="界面语言"></select>
+      <div class="theme-switch" id="themeSwitch" role="group" aria-label="主题">
+        <button class="theme-btn" data-theme="glass" title="毛玻璃" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 6-10 6-10Z"/></svg>
+        </button>
+        <button class="theme-btn" data-theme="win10" title="Win10 扁平" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        </button>
+        <button class="theme-btn" data-theme="win7" title="Win7 怀旧" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>
+        </button>
+        <button class="theme-btn" data-theme="skeuo" title="超级拟物" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 21 7v10l-9 4.5L3 17V7l9-4.5Z"/><path d="M3 7l9 4.5L21 7M12 11.5v10"/></svg>
+        </button>
+      </div>
+      <span id="info"></span>
+    </div>
   </div>
-  <div id="renameBox" style="display:none; padding:6px 10px; background:#1b1b1b; border-bottom:1px solid #444; font-size:13px; color:#ddd;">
-    <span id="renameLabel">改名（代码文件将变为 CB_&lt;名字&gt;.java）：</span><input id="renameInput" style="background:#0d0d0d;color:#d4d4d4;border:1px solid #444;border-radius:4px;padding:3px 8px;width:160px;" /> <button id="renameBtn">改名</button> <span id="renameMsg"></span>
+  <div id="renameBox">
+    <span id="renameLabel">改名（代码文件将变为 CB_&lt;名字&gt;.java）：</span>
+    <input id="renameInput" />
+    <button id="renameBtn">改名</button>
+    <span id="renameMsg"></span>
   </div>
-  <div id="blockly"></div>
-  <div id="status">就绪</div> <span style="font-size:10px;color:#888;float:right">V3.3</span>
+  <div id="stage">
+    <div id="blockly"></div>
+    <div id="viewTools" role="toolbar" aria-label="画布视图">
+      <button class="btn icon-btn" id="zoomIn" title="放大画布">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.5v6M7.5 10.5h6"/></svg>
+      </button>
+      <button class="btn icon-btn" id="zoomOut" title="缩小画布">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6"/></svg>
+      </button>
+      <button class="btn icon-btn" id="zoomFit" title="适应窗口：把所有积木缩放到可见范围">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="status"><span class="dot"></span><span class="msg">就绪</span><span class="ver">V3.3</span></div>
   <div id="console">
-    <div class="head"><span>控制台</span><button id="consoleClose">关闭</button></div>
+    <div id="consoleResizer" title="拖动调整控制台高度"></div>
+    <div class="head">
+      <span class="title">控制台</span>
+      <button id="consoleClearErr" title="只清除报错信息，保留其它输出">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15l7-7 6 6-4 4H8l-4-3Z"/><path d="M13 19h7"/></svg>
+        <span>清除报错</span>
+      </button>
+      <button id="consoleClearAll" title="清空全部控制台输出">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+        <span>清除控制台</span>
+      </button>
+      <button id="consoleClose" title="关闭控制台面板">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        <span>关闭</span>
+      </button>
+    </div>
     <pre id="consoleText"></pre>
   </div>
   <div id="iconPicker">
@@ -204,13 +575,16 @@ console.log("[CodeBlock Editor v2.6] 多语言系统（zh/en/ru/ko/ar/fr）+图�
 // 背景：按钮全部报销/积木叠 0 这类问题都是初始化链上某句拖异常，后续绑定全跳过；
 // 用户难开 F12，把错误展示到 #status 最近直接。
 window.onerror = function (msg, src, line, col) {
+  var detail = "JS错误: " + msg + " @行" + line + ":" + col + (src && src.indexOf("editor") < 0 && src.length < 40 ? " (" + src + ")" : "");
   try {
     var s = document.getElementById("status");
     if (s) {
-      s.textContent = "JS错误: " + msg + " @行" + line + ":" + col + (src && src.indexOf("editor") < 0 && src.length < 40 ? " (" + src + ")" : "");
+      var m = s.querySelector(".msg");
+      if (m) m.textContent = detail; else s.textContent = detail;
       s.className = "err";
     }
   } catch (e2) {}
+  try { if (typeof showConsole === "function") showConsole(detail, true); } catch (e3) {}
   return false; // 不拦截控制台原始输出
 };
 // ===== V3.41 多语言框架 =====
@@ -413,14 +787,25 @@ var I18N = (function () {
         "editorTitle": "ui.title", "renameLabel": "msg.rename.label", "renameBtn": "msg.rename.btn" };
       for (var id in map) {
         var el = document.getElementById(id);
-        if (el) el.textContent = t(map[id]);
+        if (!el) continue;
+        // 按钮里带 SVG 图标：只改文字节点，别把图标一起冲掉
+        var lbl = el.querySelector ? el.querySelector(".label") : null;
+        if (lbl) lbl.textContent = stripIcon(t(map[id]));
+        else el.textContent = t(map[id]);
       }
-      var ct = document.querySelector("#console .head span");
+      var ct = document.querySelector("#console .head .title") || document.querySelector("#console .head span");
       if (ct) ct.textContent = t("ui.consoleTitle");
       var ih = document.querySelector("#iconPicker .head span:first-child");
       if (ih) ih.textContent = t("msg.iconPicker.title");
     } };
+  // 旧版把所有调用写成了裸 t(...)，这里补一个全局别名（此前只暴露了 I18N.t）
+  function stripIcon(s) {
+    return String(s == null ? "" : s).replace(/^[\u{1F000}-\u{1FAFF}\u{2190}-\u{21FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\s]+/u, "");
+  }
+  window.t = t;
+  window.stripIcon = stripIcon;
 })();
+var t = I18N.t;
 </script>
 <script>
 console.log("[CodeBlock Editor v2.6] init continue");
@@ -3535,11 +3920,16 @@ var ws = Blockly.inject("blockly", {
     return node;
   })(toolbox),
   grid: { spacing: 20, length: 3, colour: "#ccc", length: 3 },
-  zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 2, minScale: 0.5 },
+  zoom: { controls: false, wheel: true, startScale: 0.9, maxScale: 2, minScale: 0.5 },
   scrollbars: true,
   move: { drag: true, wheel: false },
   trashcan: false
 });
+
+// 右下角画布视图工具（替换 Blockly 自带的灰色缩放按钮）
+document.getElementById("zoomIn").onclick = function () { try { ws.zoomCenter(1); } catch (e) {} };
+document.getElementById("zoomOut").onclick = function () { try { ws.zoomCenter(-1); } catch (e) {} };
+document.getElementById("zoomFit").onclick = function () { try { ws.zoomToFit(); } catch (e) {} };
 
 // ===== AWA 彩蛋：点开「[Win] 小窗口配置」分类 =====
 (function () {
@@ -3572,17 +3962,61 @@ function currentId() {
 
 function setStatus(msg, err) {
   var s = document.getElementById("status");
-  s.textContent = msg;
+  if (!s) return;
+  var m = s.querySelector(".msg");
+  if (m) m.textContent = msg;
+  else s.textContent = msg;
   s.className = err ? "err" : "";
+}
+
+// 控制台：按行追加，报错行单独标记，支持「清除报错」与「清除控制台」两种独立操作
+var CB_LOG = { lines: [], max: 400 };
+
+function renderConsole() {
+  var pre = document.getElementById("consoleText");
+  if (!pre) return;
+  var html = "";
+  for (var i = 0; i < CB_LOG.lines.length; i++) {
+    var l = CB_LOG.lines[i];
+    var esc = String(l.text == null ? "" : l.text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    html += '<span class="' + (l.kind === "err" ? "err" : "") + '">' + esc + "</span>\n";
+  }
+  pre.innerHTML = html;
+  pre.scrollTop = pre.scrollHeight;
 }
 
 function showConsole(text, err) {
   var c = document.getElementById("console");
-  c.style.display = "flex";
-  var pre = document.getElementById("consoleText");
-  pre.textContent = text;
-  pre.className = err ? "err" : "";
+  if (c) c.style.display = "flex";
+  CB_LOG.lines.push({ kind: err ? "err" : "info", text: text });
+  while (CB_LOG.lines.length > CB_LOG.max) CB_LOG.lines.shift();
+  renderConsole();
+  resizeWorkspace();
 }
+
+function clearConsoleErrors() {
+  CB_LOG.lines = CB_LOG.lines.filter(function (l) { return l.kind !== "err"; });
+  renderConsole();
+}
+
+function clearConsoleAll() {
+  CB_LOG.lines = [];
+  renderConsole();
+}
+
+// 工作区尺寸同步：Blockly 不会自动跟随 flex 布局变化，必须手动 svgResize，
+// 否则初始化/控制台开合后画布度量错乱，积木会全部堆到左上角。
+function resizeWorkspace() {
+  try {
+    if (typeof ws !== "undefined" && ws && Blockly.svgResize) Blockly.svgResize(ws);
+  } catch (e) {}
+}
+
+window.addEventListener("resize", function () {
+  resizeWorkspace();
+  setTimeout(resizeWorkspace, 60);
+});
 
 /* V3.37：图标选择器——列出存档 res/icons/ 下的图片，点选后回调文件名 */
 function showIconPicker(callback) {
@@ -3745,6 +4179,44 @@ function openColorPickerForBlock(block) {
   // 调起原生取色对话框（Chromium 用 showPicker；兜底 click）
   try { if (picker.showPicker) { picker.showPicker(); return; } } catch (e) {}
   picker.click();
+}
+
+// 把生成代码里被标记的自定义过程抽成类级方法：
+//   // PROC_DEF_START <名字> <参数|NONE>
+//   <过程体>
+//   // PROC_DEF_END
+// 返回 { methods: 类级方法源码, calls: 去掉定义后的其余语句（放回 onTick） }
+function extractProcedures(code) {
+  var src = String(code == null ? "" : code).split("\n");
+  var methods = [];
+  var rest = [];
+  var i = 0;
+  var startRe = /^\s*\/\/\s*PROC_DEF_START\s+(\S+)\s+(\S+)\s*$/;
+  var endRe = /^\s*\/\/\s*PROC_DEF_END\s*$/;
+  while (i < src.length) {
+    var m = startRe.exec(src[i]);
+    if (!m) {
+      rest.push(src[i]);
+      i++;
+      continue;
+    }
+    var name = m[1];
+    var param = m[2];
+    i++;
+    var body = [];
+    while (i < src.length && !endRe.test(src[i])) {
+      body.push(src[i]);
+      i++;
+    }
+    if (i < src.length) i++; // 跳过 END 标记
+    var sig = (param === "NONE" || !param) ? "" : ("int " + param);
+    methods.push(
+      "    private void " + name + "(" + sig + ") {\n" +
+      body.join("\n") + "\n" +
+      "    }\n"
+    );
+  }
+  return { methods: methods.join("\n"), calls: rest.join("\n") };
 }
 
 function save() {
@@ -4081,6 +4553,7 @@ document.getElementById("renameBtn").onclick = function () {
 };
 document.getElementById("consoleClose").onclick = function () {
   document.getElementById("console").style.display = "none";
+  resizeWorkspace();
 };
 
 // 右 Shift+右键进入改名模式：显示改名框并预填当前名字
@@ -4091,8 +4564,86 @@ document.getElementById("consoleClose").onclick = function () {
   }
 })();
 
+// ===== 「编辑源码」按钮：此前漏了绑定，按钮点了没反应 =====
+document.getElementById("source").onclick = function () {
+  var id = currentId();
+  var ov = document.getElementById("sourceOverlay");
+  var ta = document.getElementById("sourceText");
+  ov.style.display = "flex";
+  if (!id) { ta.value = ""; return; }
+  fetch("/load?id=" + encodeURIComponent(id)).then(function (r) {
+    return r.ok ? r.json() : null;
+  }).then(function (j) {
+    ta.value = (j && j.code) ? j.code : "";
+  }).catch(function () {});
+};
+
+// ===== 控制台：清除报错 / 清除控制台 / 高度拖拽（记住高度）=====
+document.getElementById("consoleClearErr").onclick = function () { clearConsoleErrors(); };
+document.getElementById("consoleClearAll").onclick = function () { clearConsoleAll(); };
+
+(function () {
+  var KEY = "cb-console-h";
+  var panel = document.getElementById("console");
+  var grip = document.getElementById("consoleResizer");
+  if (!panel || !grip) return;
+  try {
+    var saved = parseFloat(localStorage.getItem(KEY));
+    if (saved > 0) panel.style.height = Math.round(saved) + "px";
+  } catch (e) {}
+  var dragging = false, startY = 0, startH = 0;
+  grip.addEventListener("pointerdown", function (ev) {
+    dragging = true;
+    startY = ev.clientY;
+    startH = panel.getBoundingClientRect().height;
+    try { grip.setPointerCapture(ev.pointerId); } catch (e) {}
+    ev.preventDefault();
+  });
+  grip.addEventListener("pointermove", function (ev) {
+    if (!dragging) return;
+    var h = startH - (ev.clientY - startY);
+    h = Math.max(90, Math.min(window.innerHeight * 0.75, h));
+    panel.style.height = Math.round(h) + "px";
+    resizeWorkspace();
+  });
+  function endDrag(ev) {
+    if (!dragging) return;
+    dragging = false;
+    try { localStorage.setItem(KEY, String(Math.round(panel.getBoundingClientRect().height))); } catch (e) {}
+    resizeWorkspace();
+  }
+  grip.addEventListener("pointerup", endDrag);
+  grip.addEventListener("pointercancel", endDrag);
+})();
+
+// ===== 主题切换（localStorage 记忆）=====
+(function () {
+  var root = document.documentElement;
+  var group = document.getElementById("themeSwitch");
+  if (!group) return;
+  var buttons = group.querySelectorAll(".theme-btn");
+  function apply(name) {
+    root.setAttribute("data-theme", name);
+    try { localStorage.setItem("cb-theme", name); } catch (e) {}
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].setAttribute("aria-pressed", buttons[i].getAttribute("data-theme") === name ? "true" : "false");
+    }
+    resizeWorkspace();
+  }
+  for (var i = 0; i < buttons.length; i++) {
+    (function (btn) {
+      btn.onclick = function () { apply(btn.getAttribute("data-theme")); };
+    })(buttons[i]);
+  }
+  apply(root.getAttribute("data-theme") || "glass");
+})();
+
 loadExisting();
   setStatus(t("msg.ready") + (currentId() || "?") + t("msg.ready.end"));
+  // 布局稳定后同步一次画布尺寸（积木不再堆到左上角）
+  resizeWorkspace();
+  setTimeout(resizeWorkspace, 120);
+  setTimeout(resizeWorkspace, 400);
 </script>
 </body>
 </html>
