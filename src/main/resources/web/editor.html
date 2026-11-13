@@ -447,26 +447,30 @@
   #blockly, #blocklyCmd {
     position: absolute; left: 0; top: 0; right: 0; bottom: 0;
     min-height: 0; background: var(--ws-bg);
-    transition: transform 300ms cubic-bezier(.22,.61,.36,1);
+    transition: transform 300ms cubic-bezier(.22,.61,.36,1), visibility 0s linear 0s;
     will-change: transform;
   }
   /* 换模式走横向位移：代码方块→命令 整体右移，命令→代码方块 整体左移 */
-  #blocklyCmd { transform: translateX(-100%); pointer-events: none; }
-  #stage.mode-cmd #blockly { transform: translateX(100%); pointer-events: none; }
-  #stage.mode-cmd #blocklyCmd { transform: translateX(0); pointer-events: auto; }
+  #blockly { visibility: visible; }
+  #blocklyCmd {
+    transform: translateX(-100%); visibility: hidden; pointer-events: none;
+    transition: transform 300ms cubic-bezier(.22,.61,.36,1), visibility 0s linear 300ms;
+  }
+  #stage.mode-cmd #blockly {
+    transform: translateX(100%); visibility: hidden; pointer-events: none;
+    transition: transform 300ms cubic-bezier(.22,.61,.36,1), visibility 0s linear 300ms;
+  }
+  #stage.mode-cmd #blocklyCmd { transform: translateX(0); visibility: visible; pointer-events: auto; }
 
-  /* 积木逐个浮现：新出块不再整块蹦出来 */
+  /* 积木逐个浮现：只在整块重绘（载入/导入）时启用，避免拖拽松手后重播 */
   @keyframes cbBlockIn { from { opacity: 0; } to { opacity: 1; } }
-  #blockly .blocklyBlockCanvas > .blocklyDraggable,
-  #blocklyCmd .blocklyBlockCanvas > .blocklyDraggable {
+  #stage.cb-anim .blocklyBlockCanvas > .blocklyDraggable {
     animation: cbBlockIn 280ms ease both;
   }
-  #blockly .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+2),
-  #blocklyCmd .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+2) { animation-delay: 60ms; }
-  #blockly .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+3),
-  #blocklyCmd .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+3) { animation-delay: 120ms; }
+  #stage.cb-anim .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+2) { animation-delay: 60ms; }
+  #stage.cb-anim .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+3) { animation-delay: 120ms; }
   /* 工具箱预览里的积木只做很短的淡入，别拖慢挑块 */
-  .blocklyFlyout .blocklyBlockCanvas > .blocklyDraggable {
+  #stage .blocklyFlyout .blocklyBlockCanvas > .blocklyDraggable {
     animation: cbBlockIn 140ms ease both;
     animation-delay: 0ms !important;
   }
@@ -497,6 +501,7 @@
   .blocklyMenu.blocklyContextMenu .blocklyMenuItemDisabled {
     opacity: .4; color: var(--muted) !important;
   }
+  .blocklyMenu.blocklyContextMenu .blocklyMenuItemSelected { padding-left: 28px !important; }
   .blocklyMenu.blocklyContextMenu .blocklyMenuItemContent { color: inherit !important; }
   .blocklyMenu.blocklyContextMenu .blocklyMenuItemCheckbox,
   .blocklyMenu.blocklyContextMenu .blocklyMenuItemCheckbox::before { color: var(--accent) !important; }
@@ -533,7 +538,7 @@
     -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
     animation: cbPanelIn 200ms ease both;
   }
-  @keyframes cbPanelIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes cbPanelIn { from { opacity: 0; } to { opacity: 1; } }
   #consoleResizer {
     position: absolute; top: -3px; left: 0; right: 0; height: 7px;
     cursor: ns-resize; z-index: 3;
@@ -4293,7 +4298,7 @@ javaGenerator.forBlock = {
       + ' + " minecraft:' + b.getFieldValue("EFFECT") + ' "'
       + ' + ' + JSON.stringify(b.getFieldValue("SECONDS"))
       + ' + " " + ' + JSON.stringify(b.getFieldValue("AMPLIFIER"))
-      + ' + "' + (b.getFieldValue("PARTICLE") === "TRUE" ? " true" : "") + '"';
+      + ' + "' + (b.getFieldValue("PARTICLE") === "FALSE" ? " true" : "") + '"';
     return 'ctx.executeCommand(' + c + ');\n';
   },
   "ez_world_weather": function (b) {
@@ -4310,11 +4315,11 @@ javaGenerator.forBlock = {
     return 'ctx.executeCommand("tp " + ' + f + ' + " " + ' + t + ');\n';
   },
   "ez_server_ban": function (b) {
-    var p = javaGenerator.valueToCode(b, "PLAYER", JAVA_ORDER.NONE) || '""';
+    var p = javaGenerator.valueToCode(b, "PLAYER", JAVA_ORDER.NONE) || '"@p"';
     return 'ctx.executeCommand("ban " + ' + p + ');\n';
   },
   "ez_server_pardon": function (b) {
-    var p = javaGenerator.valueToCode(b, "PLAYER", JAVA_ORDER.NONE) || '""';
+    var p = javaGenerator.valueToCode(b, "PLAYER", JAVA_ORDER.NONE) || '"@p"';
     return 'ctx.executeCommand("pardon " + ' + p + ');\n';
   },
   "cb_cmd_raw": function (b) {
@@ -4940,6 +4945,15 @@ function resizeWorkspace() {
   });
 }
 
+/** 整块重绘（载入/导入）后让积木分批淡入；拖拽松手不会触发。 */
+function playBlockFadeIn(ms) {
+  var st = document.getElementById("stage");
+  if (!st) return;
+  st.classList.add("cb-anim");
+  clearTimeout(playBlockFadeIn._t);
+  playBlockFadeIn._t = setTimeout(function () { st.classList.remove("cb-anim"); }, ms || 1000);
+}
+
 window.addEventListener("resize", function () {
   resizeWorkspace();
   setTimeout(resizeWorkspace, 60);
@@ -5076,6 +5090,7 @@ function loadExisting() {
           }
         }
         Blockly.Xml.domToWorkspace(dom, ws);
+        playBlockFadeIn();
         setStatus(cmdErr || t("msg.loaded"), !!cmdErr);
         return;
       } catch (e) {
@@ -5097,6 +5112,7 @@ function loadExisting() {
     }
     // 仅「从未保存过」的全新程序才塞两个示例块
     seedDefault();
+    playBlockFadeIn();
   }).catch(function () {
     // 加载请求失败：不塞示例，保留空白工作区
   });
@@ -5951,6 +5967,7 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
     try { Blockly.hideChaff(); } catch (e) {}
     try { Blockly.setMainWorkspace(activeWs()); } catch (e) {}
     resizeWorkspace();
+    playBlockFadeIn(560);
     setTimeout(resizeWorkspace, 340);
   }
 
@@ -6090,6 +6107,7 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
       try { Blockly.setMainWorkspace(activeWs()); } catch (e) {}
       setStatus(t("json.import.ok"));
       resizeWorkspace();
+      playBlockFadeIn();
     };
     reader.onerror = function () { setStatus(t("json.import.fail") + String(reader.error), true); };
     reader.readAsText(f, "utf-8");
