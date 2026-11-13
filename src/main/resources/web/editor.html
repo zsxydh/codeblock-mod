@@ -3363,6 +3363,16 @@ Blockly.common.defineBlocksWithJsonArray([
       ["最近玩家", "@p"], ["随机玩家", "@r"], ["所有实体", "@e"], ["所有玩家", "@a"], ["自己", "@s"]
     ]}],
     "output": "String", "colour": 240, "tooltip": "实体选择器" },
+  { "type": "ez_type_selector_adv", "message0": "目标 %1 距离 %2 名字 %3",
+    "args0": [
+      { "type": "field_dropdown", "name": "SEL", "options": [
+        ["最近玩家", "p"], ["随机玩家", "r"], ["所有实体", "e"], ["所有玩家", "a"], ["自己", "s"]
+      ]},
+      { "type": "field_input", "name": "DIST", "text": "" },
+      { "type": "field_input", "name": "NAME", "text": "" }
+    ],
+    "output": "String", "colour": 240,
+    "tooltip": "带条件的实体选择器：距离可写 5 或 3..10，名字留空表示不限" },
   { "type": "ez_type_pos", "message0": "坐标 x %1 y %2 z %3",
     "args0": [
       { "type": "field_input", "name": "X", "text": "0" },
@@ -3370,6 +3380,12 @@ Blockly.common.defineBlocksWithJsonArray([
       { "type": "field_input", "name": "Z", "text": "0" }
     ],
     "output": "String", "colour": 230, "tooltip": "绝对坐标（可用 ~ 相对坐标）" },
+  { "type": "ez_type_text", "message0": "文本 %1",
+    "args0": [{ "type": "field_input", "name": "TEXT", "text": "Hello" }],
+    "output": "String", "colour": 160, "tooltip": "任意文本参数（玩家名、消息、NBT 等）" },
+  { "type": "ez_type_number", "message0": "数值 %1",
+    "args0": [{ "type": "field_input", "name": "NUM", "text": "1" }],
+    "output": "String", "colour": 230, "tooltip": "数值参数（可写 1、30、3.5 或 ~）" },
   { "type": "ez_entity_effect", "message0": "✨ 对 %1 施加 %2 等级 %3 持续 %4 秒 粒子 %5",
     "args0": [
       { "type": "input_value", "name": "TARGET", "check": "String" },
@@ -3401,6 +3417,17 @@ Blockly.common.defineBlocksWithJsonArray([
     "inputsInline": true,
     "previousStatement": null, "nextStatement": null, "colour": 230,
     "tooltip": "/tp <来源> <x> <y> <z>" },
+  { "type": "ez_world_tp_pos_facing", "message0": "%1 传送到 %2 朝向 %3 %4",
+    "args0": [
+      { "type": "input_value", "name": "FROM", "check": "String" },
+      { "type": "input_value", "name": "TO", "check": "String" },
+      { "type": "field_dropdown", "name": "FACE", "options": [
+        ["保持原方向", "KEEP"], ["指定角度", "ANGLES"], ["指定坐标", "POS"], ["指定实体", "ENTITY"]
+      ]},
+      { "type": "field_input", "name": "FP", "text": "0 0" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 230,
+    "tooltip": "带朝向的传送：角度写 0 0，坐标写 0 4 0，实体写 @p" },
   { "type": "ez_server_ban", "message0": "封禁玩家 %1",
     "args0": [{ "type": "input_value", "name": "PLAYER", "check": "String" }],
     "previousStatement": null, "nextStatement": null, "colour": 345,
@@ -4288,9 +4315,25 @@ javaGenerator.forBlock = {
   "ez_type_selector": function (b) {
     return [JSON.stringify(b.getFieldValue("SEL") || "@s"), JAVA_ORDER.ATOMIC];
   },
+  "ez_type_selector_adv": function (b) {
+    var sel = b.getFieldValue("SEL") || "s";
+    var dist = String(b.getFieldValue("DIST") || "").trim();
+    var name = String(b.getFieldValue("NAME") || "").trim();
+    var parts = [];
+    if (dist) parts.push("distance=" + dist);
+    if (name) parts.push("name=" + name);
+    var s = "@" + sel + (parts.length ? "[" + parts.join(",") + "]" : "");
+    return [JSON.stringify(s), JAVA_ORDER.ATOMIC];
+  },
   "ez_type_pos": function (b) {
     var p = [b.getFieldValue("X"), b.getFieldValue("Y"), b.getFieldValue("Z")].join(" ");
     return [JSON.stringify(p), JAVA_ORDER.ATOMIC];
+  },
+  "ez_type_text": function (b) {
+    return [JSON.stringify(b.getFieldValue("TEXT") || ""), JAVA_ORDER.ATOMIC];
+  },
+  "ez_type_number": function (b) {
+    return [JSON.stringify(String(b.getFieldValue("NUM") || "").trim()), JAVA_ORDER.ATOMIC];
   },
   "ez_entity_effect": function (b) {
     var t = javaGenerator.valueToCode(b, "TARGET", JAVA_ORDER.NONE) || '"@s"';
@@ -4313,6 +4356,17 @@ javaGenerator.forBlock = {
     var f = javaGenerator.valueToCode(b, "FROM", JAVA_ORDER.NONE) || '"@s"';
     var t = javaGenerator.valueToCode(b, "TO", JAVA_ORDER.NONE) || '"0 4 0"';
     return 'ctx.executeCommand("tp " + ' + f + ' + " " + ' + t + ');\n';
+  },
+  "ez_world_tp_pos_facing": function (b) {
+    var f = javaGenerator.valueToCode(b, "FROM", JAVA_ORDER.NONE) || '"@s"';
+    var t = javaGenerator.valueToCode(b, "TO", JAVA_ORDER.NONE) || '"0 4 0"';
+    var face = b.getFieldValue("FACE");
+    var fp = String(b.getFieldValue("FP") || "").trim();
+    var extra = "";
+    if (face === "ANGLES" && fp) extra = " " + fp;
+    else if (face === "POS" && fp) extra = " facing " + fp;
+    else if (face === "ENTITY" && fp) extra = " facing entity " + fp;
+    return 'ctx.executeCommand("tp " + ' + f + ' + " " + ' + t + ' + ' + JSON.stringify(extra) + ');\n';
   },
   "ez_server_ban": function (b) {
     var p = javaGenerator.valueToCode(b, "PLAYER", JAVA_ORDER.NONE) || '"@p"';
@@ -4765,12 +4819,16 @@ var cmdToolbox = (function (src) {
       { kind: "block", type: "ez_world_weather" },
       { kind: "block", type: "ez_world_tp_entity" },
       { kind: "block", type: "ez_world_tp_pos" },
+      { kind: "block", type: "ez_world_tp_pos_facing" },
       { kind: "block", type: "ez_server_ban" },
       { kind: "block", type: "ez_server_pardon" },
       { kind: "block", type: "ez_type_player" },
       { kind: "block", type: "ez_type_uuid" },
       { kind: "block", type: "ez_type_selector" },
-      { kind: "block", type: "ez_type_pos" }
+      { kind: "block", type: "ez_type_selector_adv" },
+      { kind: "block", type: "ez_type_pos" },
+      { kind: "block", type: "ez_type_text" },
+      { kind: "block", type: "ez_type_number" }
     ]
   });
   (src.contents || []).forEach(function (c) {
