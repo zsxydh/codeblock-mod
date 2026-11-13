@@ -443,15 +443,63 @@
   #renameMsg { color: var(--muted); }
 
   /* ========== 积木区 ========== */
-  #stage { flex: 1; min-height: 0; position: relative; display: flex; }
+  #stage { flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; }
   #blockly, #blocklyCmd {
     position: absolute; left: 0; top: 0; right: 0; bottom: 0;
     min-height: 0; background: var(--ws-bg);
-    transition: opacity var(--dur) ease, transform var(--dur) ease;
+    transition: transform 300ms cubic-bezier(.22,.61,.36,1);
+    will-change: transform;
   }
-  #blocklyCmd { opacity: 0; visibility: hidden; pointer-events: none; transform: translateX(10px); }
-  #stage.mode-cmd #blockly { opacity: 0; visibility: hidden; pointer-events: none; transform: translateX(-10px); }
-  #stage.mode-cmd #blocklyCmd { opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(0); }
+  /* 换模式走横向位移：代码方块→命令 整体右移，命令→代码方块 整体左移 */
+  #blocklyCmd { transform: translateX(-100%); pointer-events: none; }
+  #stage.mode-cmd #blockly { transform: translateX(100%); pointer-events: none; }
+  #stage.mode-cmd #blocklyCmd { transform: translateX(0); pointer-events: auto; }
+
+  /* 积木逐个浮现：新出块不再整块蹦出来 */
+  @keyframes cbBlockIn { from { opacity: 0; } to { opacity: 1; } }
+  #blockly .blocklyBlockCanvas > .blocklyDraggable,
+  #blocklyCmd .blocklyBlockCanvas > .blocklyDraggable {
+    animation: cbBlockIn 280ms ease both;
+  }
+  #blockly .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+2),
+  #blocklyCmd .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+2) { animation-delay: 60ms; }
+  #blockly .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+3),
+  #blocklyCmd .blocklyBlockCanvas > .blocklyDraggable:nth-child(3n+3) { animation-delay: 120ms; }
+  /* 工具箱预览里的积木只做很短的淡入，别拖慢挑块 */
+  .blocklyFlyout .blocklyBlockCanvas > .blocklyDraggable {
+    animation: cbBlockIn 140ms ease both;
+    animation-delay: 0ms !important;
+  }
+
+  /* ========== Blockly 自带右键菜单：套用全局自绘菜单外观 ========== */
+  .blocklyMenu.blocklyContextMenu {
+    padding: 5px !important;
+    background: var(--panel) !important;
+    border: 1px solid var(--border-strong) !important;
+    border-radius: var(--radius-sm) !important;
+    box-shadow: var(--shadow) !important;
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+    font: 12px var(--font) !important;
+    color: var(--text) !important;
+  }
+  .blocklyMenu.blocklyContextMenu .blocklyMenuItem {
+    height: 28px; min-width: 176px;
+    padding: 0 10px !important;
+    border-radius: calc(var(--radius-sm) - 2px);
+    font: 12px var(--font) !important;
+    color: var(--text) !important;
+    background: transparent !important;
+    display: flex; align-items: center;
+  }
+  .blocklyMenu.blocklyContextMenu .blocklyMenuItemHighlight {
+    background: var(--accent-soft) !important;
+  }
+  .blocklyMenu.blocklyContextMenu .blocklyMenuItemDisabled {
+    opacity: .4; color: var(--muted) !important;
+  }
+  .blocklyMenu.blocklyContextMenu .blocklyMenuItemContent { color: inherit !important; }
+  .blocklyMenu.blocklyContextMenu .blocklyMenuItemCheckbox,
+  .blocklyMenu.blocklyContextMenu .blocklyMenuItemCheckbox::before { color: var(--accent) !important; }
   #viewTools {
     position: absolute; right: 12px; bottom: 12px; z-index: 4;
     display: flex; flex-direction: column; gap: 4px;
@@ -483,7 +531,9 @@
     box-shadow: 0 -8px 24px rgba(0,0,0,0.28);
     flex-shrink: 0; position: relative;
     -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+    animation: cbPanelIn 200ms ease both;
   }
+  @keyframes cbPanelIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   #consoleResizer {
     position: absolute; top: -3px; left: 0; right: 0; height: 7px;
     cursor: ns-resize; z-index: 3;
@@ -939,6 +989,7 @@ var I18N = (function () {
       "ctx2.copyLink": "复制链接地址", "ctx2.blockCopy": "复制选中积木", "ctx2.blockDelete": "删除选中积木",
       "ctx2.blockClean": "整理积木", "ctx2.refresh": "刷新页面", "ctx2.clearConsole": "清除控制台",
       "mode.block": "代码方块", "mode.cmd": "命令", "mode.blockTitle": "代码方块编辑器", "mode.cmdTitle": "命令编辑器",
+      "cat.ez": "EZ 命令积木",
       "json.help.title": "JSON 字段说明",
       "json.help.body": "format: codeblock.program（固定标识）\nversion: 1（格式版本，当前只支持 1）\nmeta.name: 方块 ID\nmeta.editor: block 或 cmd\nmeta.savedAt: 导出时间\nconfig.ext: java\nworkspace: 代码方块面板（含变量与过程）\ncommandWorkspace: 命令面板\n\nworkspace.blocks.blocks[]: 顶层积木数组。每项含 type（类型）、x/y（坐标）、fields（字段值）、inputs（子积木）、next（下一个积木）。\nworkspace.variables[]: 变量列表。\n\n改数值时只需改 fields 里的值；导入会先整份校验，任何一处不合法都会拒绝并保留当前内容。",
       "json.no.id": "缺少方块 ID，无法导出", "json.export.ok": "已导出 JSON 文件",
@@ -1004,6 +1055,7 @@ var I18N = (function () {
       "ctx2.copyLink": "Copy link address", "ctx2.blockCopy": "Duplicate selected block", "ctx2.blockDelete": "Delete selected block",
       "ctx2.blockClean": "Clean up blocks", "ctx2.refresh": "Reload page", "ctx2.clearConsole": "Clear console",
       "mode.block": "Code blocks", "mode.cmd": "Commands", "mode.blockTitle": "Code Block Editor", "mode.cmdTitle": "Command Editor",
+      "cat.ez": "EZ command blocks",
       "json.help.title": "JSON field reference",
       "json.help.body": "format: codeblock.program (fixed identifier)\nversion: 1 (format version, only 1 is supported)\nmeta.name: block id\nmeta.editor: block or cmd\nmeta.savedAt: export time\nconfig.ext: java\nworkspace: code-block panel (variables and procedures)\ncommandWorkspace: command panel\n\nworkspace.blocks.blocks[]: top-level blocks. Each has type, x/y, fields, inputs and next.\nworkspace.variables[]: variable list.\n\nEdit only values inside fields. Import validates the whole file first and keeps the current program if anything is invalid.",
       "json.no.id": "Missing block id, cannot export", "json.export.ok": "JSON file exported",
@@ -3101,6 +3153,259 @@ Blockly.common.defineBlocksWithJsonArray([
     "tooltip": "直接输入完整命令文本" }
 ]);
 
+// ===== 多窗口编排积木（编辑态）→ 导出 *.timeline.json（运行时）=====
+// 这些积木不生成 Java，由下面的 buildTimeline() 直接组装 JSON。
+Blockly.common.defineBlocksWithJsonArray([
+  { "type": "cb_orch_root", "message0": "编排 音频 %1 画布 %2 帧率 %3",
+    "args0": [
+      { "type": "field_input", "name": "AUDIO", "text": "music.mp3" },
+      { "type": "field_dropdown", "name": "CANVAS", "options": [["1920×1080", "1920x1080"], ["1280×720", "1280x720"]] },
+      { "type": "field_number", "name": "FPS", "value": 30, "min": 1, "max": 120 }],
+    "message1": "窗口定义 %1",
+    "args1": [{ "type": "input_statement", "name": "WINS" }],
+    "message2": "时间轴 %1",
+    "args2": [{ "type": "input_statement", "name": "CUES" }],
+    "colour": 30, "tooltip": "编排入口：音频、设计画布、帧率" },
+  { "type": "cb_orch_window", "message0": "窗口 %1 标题 %2 宽 %3 高 %4 X %5 %6 Y %7 %8 可关闭 %9",
+    "args0": [
+      { "type": "field_input", "name": "ID", "text": "win1" },
+      { "type": "field_input", "name": "TITLE", "text": "窗口1" },
+      { "type": "field_number", "name": "W", "value": 450, "min": 32 },
+      { "type": "field_number", "name": "H", "value": 300, "min": 32 },
+      { "type": "field_dropdown", "name": "XMODE", "options": [["居中", "mid"], ["距左", "gapL"], ["距右", "gapR"], ["坐标", "abs"]] },
+      { "type": "field_number", "name": "XVAL", "value": 0 },
+      { "type": "field_dropdown", "name": "YMODE", "options": [["居中", "mid"], ["距上", "gapT"], ["距下", "gapB"], ["坐标", "abs"]] },
+      { "type": "field_number", "name": "YVAL", "value": 0 },
+      { "type": "field_checkbox", "name": "CLOSABLE", "checked": true }],
+    "previousStatement": null, "nextStatement": null, "colour": 30,
+    "tooltip": "定义一个编排窗口（设计稿坐标，运行时按屏幕等比缩放）" },
+  { "type": "cb_orch_at", "message0": "在 %1 毫秒",
+    "args0": [{ "type": "field_number", "name": "T", "value": 0, "min": 0 }],
+    "message1": "执行 %1",
+    "args1": [{ "type": "input_statement", "name": "DO" }],
+    "previousStatement": null, "nextStatement": null, "colour": 30,
+    "tooltip": "时间轴节点：到点执行一串动作" },
+  { "type": "cb_orch_show", "message0": "显示窗口 %1 过渡 %2",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_dropdown", "name": "TRANS", "options": [["默认", "default"], ["淡入", "fade"], ["无", "none"]] }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "显示窗口（默认 120ms 淡入+缩放）" },
+  { "type": "cb_orch_hide", "message0": "隐藏窗口 %1 过渡 %2",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_dropdown", "name": "TRANS", "options": [["默认", "default"], ["淡出", "fade"], ["无", "none"]] }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "隐藏窗口（默认 100ms 淡出）" },
+  { "type": "cb_orch_move", "message0": "移动窗口 %1 到 X %2 %3 Y %4 %5 时长 %6 ms 缓动 %7",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_dropdown", "name": "XMODE", "options": [["居中", "mid"], ["距左", "gapL"], ["距右", "gapR"], ["坐标", "abs"]] },
+      { "type": "field_number", "name": "XVAL", "value": 0 },
+      { "type": "field_dropdown", "name": "YMODE", "options": [["居中", "mid"], ["距上", "gapT"], ["距下", "gapB"], ["坐标", "abs"]] },
+      { "type": "field_number", "name": "YVAL", "value": 0 },
+      { "type": "field_number", "name": "DUR", "value": 200, "min": 0 },
+      { "type": "field_dropdown", "name": "EASE", "options": [["outCubic", "outCubic"], ["outQuad", "outQuad"], ["linear", "linear"], ["inCubic", "inCubic"]] }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "按缓动移动窗口" },
+  { "type": "cb_orch_resize", "message0": "缩放窗口 %1 到 %2 × %3 锚点 %4 时长 %5 ms",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_number", "name": "W2", "value": 450, "min": 32 },
+      { "type": "field_number", "name": "H2", "value": 300, "min": 32 },
+      { "type": "field_dropdown", "name": "ANCHOR", "options": [["中心", "center"], ["左上", "leftTop"]] },
+      { "type": "field_number", "name": "DUR", "value": 200, "min": 0 }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "缩放窗口（可选中心锚点）" },
+  { "type": "cb_orch_seq", "message0": "窗口 %1 序列帧 %2 帧率 %3 步进 %4 循环 %5",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "DIR", "text": "seq1" },
+      { "type": "field_number", "name": "FPS", "value": 30, "min": 1 },
+      { "type": "field_number", "name": "STEP", "value": 1, "min": 1 },
+      { "type": "field_checkbox", "name": "LOOP", "checked": true }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "播放 res/sequences/<目录> 的序列帧" },
+  { "type": "cb_orch_keyframe", "message0": "窗口 %1 关键帧 %2 循环 %3",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "DIR", "text": "seq1" },
+      { "type": "field_checkbox", "name": "LOOP", "checked": false }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "按 metadata.json 关键帧表播放" },
+  { "type": "cb_orch_seq_stop", "message0": "窗口 %1 停止序列帧",
+    "args0": [{ "type": "field_input", "name": "W", "text": "win1" }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "停止序列帧" },
+  { "type": "cb_orch_picture", "message0": "窗口 %1 显示图片 %2",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "FILE", "text": "photo.png" }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "显示 res/pictures/<文件>（120ms 交叉淡化）" },
+  { "type": "cb_orch_video", "message0": "窗口 %1 播放视频 %2 循环 %3",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "FILE", "text": "clip.mp4" },
+      { "type": "field_checkbox", "name": "LOOP", "checked": true }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "播放 res/videos/<文件>（mp4/H.264）" },
+  { "type": "cb_orch_text", "message0": "窗口 %1 文字 %2 字号 %3 颜色 %4 对齐 %5 字距 %6 X %7 Y %8",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "TEXT", "text": "文字" },
+      { "type": "field_number", "name": "SIZE", "value": 64, "min": 8 },
+      { "type": "field_input", "name": "COLOR", "text": "#474747" },
+      { "type": "field_dropdown", "name": "ALIGN", "options": [["左", "left"], ["中", "center"], ["右", "right"]] },
+      { "type": "field_number", "name": "SPACING", "value": 0 },
+      { "type": "field_number", "name": "X", "value": 0 },
+      { "type": "field_number", "name": "Y", "value": 0 }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "整段文字（支持 \\n 换行）" },
+  { "type": "cb_orch_rich", "message0": "窗口 %1 混排 %2 对齐 %3 X %4 Y %5 字距 %6",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "RICH", "text": "560:え|200:？" },
+      { "type": "field_dropdown", "name": "ALIGN", "options": [["左", "left"], ["中", "center"], ["右", "right"]] },
+      { "type": "field_number", "name": "X", "value": 0 },
+      { "type": "field_number", "name": "Y", "value": 0 },
+      { "type": "field_number", "name": "SPACING", "value": 0 }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "混排字号：每段写成 字号:文字，用 | 分隔" },
+  { "type": "cb_orch_deco", "message0": "窗口 %1 装饰 %2 位置 %3 %4 大小 %5 旋转 %6 抖动 %7",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_dropdown", "name": "SHAPE", "options": [["圆", "circle"], ["三角", "triangle"], ["方", "square"], ["线", "line"]] },
+      { "type": "field_number", "name": "X", "value": 0 },
+      { "type": "field_number", "name": "Y", "value": 0 },
+      { "type": "field_number", "name": "SIZE", "value": 100, "min": 1 },
+      { "type": "field_number", "name": "ROT", "value": 0 },
+      { "type": "field_number", "name": "JITTER", "value": 0, "min": 0 }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "装饰图形（会替换该窗口现有装饰）" },
+  { "type": "cb_orch_bg", "message0": "窗口 %1 背景 %2",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "COLOR", "text": "#FFFFFF" }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "背景色 #RRGGBB / #AARRGGBB" },
+  { "type": "cb_orch_preload", "message0": "窗口 %1 预载序列帧 %2 帧率 %3 步进 %4",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "DIR", "text": "seq1" },
+      { "type": "field_number", "name": "FPS", "value": 30, "min": 1 },
+      { "type": "field_number", "name": "STEP", "value": 1, "min": 1 }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "提前解码前几帧，减少首次显示卡顿" },
+  { "type": "cb_orch_unload", "message0": "窗口 %1 卸载序列帧 %2",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "DIR", "text": "seq1" }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "释放该窗口的序列缓存" },
+  { "type": "cb_orch_shake", "message0": "窗口 %1 抖动 %2 幅度 %3 间隔 %4 ms",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_dropdown", "name": "ON", "options": [["开", "true"], ["关", "false"]] },
+      { "type": "field_number", "name": "AMP", "value": 1, "min": 0 },
+      { "type": "field_number", "name": "INTERVAL", "value": 33, "min": 16 }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "窗口随机抖动" },
+  { "type": "cb_orch_rotate", "message0": "窗口 %1 旋转 %2 度/秒",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_number", "name": "DEG", "value": 16.875 }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "图片/序列帧持续旋转（0=停）" },
+  { "type": "cb_orch_raise", "message0": "窗口 %1 置顶",
+    "args0": [{ "type": "field_input", "name": "W", "text": "win1" }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "提到同层最前" },
+  { "type": "cb_orch_zoom", "message0": "窗口 %1 图片 %2 目标 %3 × %4 放大 %5 ms 淡入 %6 ms 停留后淡出 %7 ms",
+    "args0": [
+      { "type": "field_input", "name": "W", "text": "win1" },
+      { "type": "field_input", "name": "FILE", "text": "photo.png" },
+      { "type": "field_number", "name": "W2", "value": 553, "min": 32 },
+      { "type": "field_number", "name": "H2", "value": 500, "min": 32 },
+      { "type": "field_number", "name": "ZOOM", "value": 4000, "min": 0 },
+      { "type": "field_number", "name": "FADEIN", "value": 1000, "min": 0 },
+      { "type": "field_number", "name": "OUT", "value": 2000, "min": 0 }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "图片从中心 1/4 放大入场，停留后自动淡出" },
+  { "type": "cb_orch_close", "message0": "关闭窗口 %1",
+    "args0": [{ "type": "field_input", "name": "W", "text": "win1" }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "关闭并销毁窗口" },
+  { "type": "cb_orch_audio", "message0": "播放音频 %1 音量 %2",
+    "args0": [
+      { "type": "field_input", "name": "FILE", "text": "music.mp3" },
+      { "type": "field_number", "name": "VOL", "value": 1.0, "min": 0, "max": 1, "precision": 0.1 }],
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "以该音频作为时间轴时钟" },
+  { "type": "cb_orch_audio_stop", "message0": "停止音频",
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "停止编排音频" },
+  { "type": "cb_play_orchestration", "message0": "播放编排文件 %1",
+    "args0": [{ "type": "field_input", "name": "FILE", "text": "demo.timeline.json" }],
+    "previousStatement": null, "nextStatement": null, "colour": 30,
+    "tooltip": "加载 res/program/<文件> 并开始多窗口编排" },
+  { "type": "cb_stop_orchestration", "message0": "停止编排",
+    "previousStatement": null, "nextStatement": null, "colour": 30, "tooltip": "停止当前编排并关闭它创建的窗口" }
+]);
+
+// ===== 命令积木映射（EZCommand-blockly 的积木 → 原生命令）=====
+// 只做一层映射：积木攒出命令文本，交给 ctx.executeCommand 走既有执行路径。
+var EZ_EFFECTS = [
+  ["速度提升", "speed"], ["缓慢", "slowness"], ["急迫", "haste"], ["挖掘疲劳", "mining_fatigue"],
+  ["力量", "strength"], ["瞬间治疗", "instant_health"], ["瞬间伤害", "instant_damage"],
+  ["跳跃提升", "jump_boost"], ["反胃", "nausea"], ["生命恢复", "regeneration"],
+  ["抗性提升", "resistance"], ["抗火", "fire_resistance"], ["水下呼吸", "water_breathing"],
+  ["隐身", "invisibility"], ["失明", "blindness"], ["夜视", "night_vision"],
+  ["饥饿", "hunger"], ["虚弱", "weakness"], ["中毒", "poison"], ["凋零", "wither"],
+  ["生命提升", "health_boost"], ["伤害吸收", "absorption"], ["饱和", "saturation"],
+  ["发光", "glowing"], ["漂浮", "levitation"], ["幸运", "luck"], ["霉运", "unluck"],
+  ["缓降", "slow_falling"], ["潮涌能量", "conduit_power"], ["海豚的恩惠", "dolphins_grace"],
+  ["不祥之兆", "bad_omen"], ["村庄英雄", "hero_of_the_village"], ["黑暗", "darkness"]
+];
+
+Blockly.common.defineBlocksWithJsonArray([
+  { "type": "ez_type_player", "message0": "玩家 %1",
+    "args0": [{ "type": "field_input", "name": "NAME", "text": "Player" }],
+    "output": "String", "colour": 240, "tooltip": "玩家名（写 @p 也行）" },
+  { "type": "ez_type_uuid", "message0": "UUID %1",
+    "args0": [{ "type": "field_input", "name": "UUID", "text": "12345678-1234-1234-1234-123456789012" }],
+    "output": "String", "colour": 240, "tooltip": "指定 UUID 的实体" },
+  { "type": "ez_type_selector", "message0": "目标 %1",
+    "args0": [{ "type": "field_dropdown", "name": "SEL", "options": [
+      ["最近玩家", "@p"], ["随机玩家", "@r"], ["所有实体", "@e"], ["所有玩家", "@a"], ["自己", "@s"]
+    ]}],
+    "output": "String", "colour": 240, "tooltip": "实体选择器" },
+  { "type": "ez_type_pos", "message0": "坐标 x %1 y %2 z %3",
+    "args0": [
+      { "type": "field_input", "name": "X", "text": "0" },
+      { "type": "field_input", "name": "Y", "text": "4" },
+      { "type": "field_input", "name": "Z", "text": "0" }
+    ],
+    "output": "String", "colour": 230, "tooltip": "绝对坐标（可用 ~ 相对坐标）" },
+  { "type": "ez_entity_effect", "message0": "✨ 对 %1 施加 %2 等级 %3 持续 %4 秒 粒子 %5",
+    "args0": [
+      { "type": "input_value", "name": "TARGET", "check": "String" },
+      { "type": "field_dropdown", "name": "EFFECT", "options": EZ_EFFECTS },
+      { "type": "field_input", "name": "AMPLIFIER", "text": "1" },
+      { "type": "field_input", "name": "SECONDS", "text": "30" },
+      { "type": "field_checkbox", "name": "PARTICLE", "checked": true }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 230,
+    "tooltip": "/effect <目标> minecraft:<效果> <秒> <等级>" },
+  { "type": "ez_world_weather", "message0": "天气设为 %1",
+    "args0": [{ "type": "field_dropdown", "name": "WEATHER", "options": [
+      ["☀️ 晴", "clear"], ["🌧️ 雨", "rain"], ["⛈️ 雷雨", "thunder"]
+    ]}],
+    "previousStatement": null, "nextStatement": null, "colour": 230,
+    "tooltip": "/weather clear|rain|thunder" },
+  { "type": "ez_world_tp_entity", "message0": "%1 传送到 %2",
+    "args0": [
+      { "type": "input_value", "name": "FROM", "check": "String" },
+      { "type": "input_value", "name": "TO", "check": "String" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 230,
+    "tooltip": "/tp <来源> <目标>" },
+  { "type": "ez_world_tp_pos", "message0": "%1 传送到坐标 %2",
+    "args0": [
+      { "type": "input_value", "name": "FROM", "check": "String" },
+      { "type": "input_value", "name": "TO", "check": "String" }
+    ],
+    "inputsInline": true,
+    "previousStatement": null, "nextStatement": null, "colour": 230,
+    "tooltip": "/tp <来源> <x> <y> <z>" },
+  { "type": "ez_server_ban", "message0": "封禁玩家 %1",
+    "args0": [{ "type": "input_value", "name": "PLAYER", "check": "String" }],
+    "previousStatement": null, "nextStatement": null, "colour": 345,
+    "tooltip": "/ban <玩家>" },
+  { "type": "ez_server_pardon", "message0": "解除封禁 %1",
+    "args0": [{ "type": "input_value", "name": "PLAYER", "check": "String" }],
+    "previousStatement": null, "nextStatement": null, "colour": 120,
+    "tooltip": "/pardon <玩家>" }
+]);
+
 // ===== 生成器：Java =====
 var javaGenerator = new Blockly.Generator('Java');
 
@@ -3968,11 +4273,173 @@ javaGenerator.forBlock = {
     var c = 'title ' + b.getFieldValue("TARGET") + ' title ' + JSON.stringify(b.getFieldValue("MSG"));
     return 'ctx.executeCommand("' + c.replace(/"/g, '\\"') + '");\n';
   },
+  // ===== 命令积木映射（EZCommand-blockly → 原生命令），最终都走 ctx.executeCommand =====
+  "ez_type_player": function (b) {
+    return [JSON.stringify(b.getFieldValue("NAME") || "@p"), JAVA_ORDER.ATOMIC];
+  },
+  "ez_type_uuid": function (b) {
+    return [JSON.stringify(b.getFieldValue("UUID") || ""), JAVA_ORDER.ATOMIC];
+  },
+  "ez_type_selector": function (b) {
+    return [JSON.stringify(b.getFieldValue("SEL") || "@s"), JAVA_ORDER.ATOMIC];
+  },
+  "ez_type_pos": function (b) {
+    var p = [b.getFieldValue("X"), b.getFieldValue("Y"), b.getFieldValue("Z")].join(" ");
+    return [JSON.stringify(p), JAVA_ORDER.ATOMIC];
+  },
+  "ez_entity_effect": function (b) {
+    var t = javaGenerator.valueToCode(b, "TARGET", JAVA_ORDER.NONE) || '"@s"';
+    var c = '"effect " + ' + t
+      + ' + " minecraft:' + b.getFieldValue("EFFECT") + ' "'
+      + ' + ' + JSON.stringify(b.getFieldValue("SECONDS"))
+      + ' + " " + ' + JSON.stringify(b.getFieldValue("AMPLIFIER"))
+      + ' + "' + (b.getFieldValue("PARTICLE") === "TRUE" ? " true" : "") + '"';
+    return 'ctx.executeCommand(' + c + ');\n';
+  },
+  "ez_world_weather": function (b) {
+    return 'ctx.executeCommand("weather ' + b.getFieldValue("WEATHER") + '");\n';
+  },
+  "ez_world_tp_entity": function (b) {
+    var f = javaGenerator.valueToCode(b, "FROM", JAVA_ORDER.NONE) || '"@s"';
+    var t = javaGenerator.valueToCode(b, "TO", JAVA_ORDER.NONE) || '"@p"';
+    return 'ctx.executeCommand("tp " + ' + f + ' + " " + ' + t + ');\n';
+  },
+  "ez_world_tp_pos": function (b) {
+    var f = javaGenerator.valueToCode(b, "FROM", JAVA_ORDER.NONE) || '"@s"';
+    var t = javaGenerator.valueToCode(b, "TO", JAVA_ORDER.NONE) || '"0 4 0"';
+    return 'ctx.executeCommand("tp " + ' + f + ' + " " + ' + t + ');\n';
+  },
+  "ez_server_ban": function (b) {
+    var p = javaGenerator.valueToCode(b, "PLAYER", JAVA_ORDER.NONE) || '""';
+    return 'ctx.executeCommand("ban " + ' + p + ');\n';
+  },
+  "ez_server_pardon": function (b) {
+    var p = javaGenerator.valueToCode(b, "PLAYER", JAVA_ORDER.NONE) || '""';
+    return 'ctx.executeCommand("pardon " + ' + p + ');\n';
+  },
   "cb_cmd_raw": function (b) {
     var c = b.getFieldValue("CMD");
     return 'ctx.executeCommand("' + c.replace(/"/g, '\\"') + '");\n';
   }
 };
+
+// ===== 编排积木：不生成 Java（由 buildTimeline() 组装 JSON），只有播放/停止入口生成调用 =====
+var ORCH_BLOCK_TYPES = [
+  "cb_orch_root", "cb_orch_window", "cb_orch_at", "cb_orch_show", "cb_orch_hide",
+  "cb_orch_move", "cb_orch_resize", "cb_orch_seq", "cb_orch_keyframe", "cb_orch_seq_stop",
+  "cb_orch_picture", "cb_orch_video", "cb_orch_text", "cb_orch_rich", "cb_orch_deco",
+  "cb_orch_bg", "cb_orch_preload", "cb_orch_unload", "cb_orch_shake", "cb_orch_rotate",
+  "cb_orch_raise", "cb_orch_zoom", "cb_orch_close", "cb_orch_audio", "cb_orch_audio_stop"
+];
+ORCH_BLOCK_TYPES.forEach(function (t) {
+  javaGenerator.forBlock[t] = function () { return ""; };
+});
+javaGenerator.forBlock["cb_play_orchestration"] = function (block) {
+  return "ctx.playOrchestration(" + cbKey(block, "FILE") + ");\n";
+};
+javaGenerator.forBlock["cb_stop_orchestration"] = function (block) {
+  return "ctx.stopOrchestration();\n";
+};
+
+// ===== 编排积木 → 运行时 JSON =====
+function orchPos(b, prefix) {
+  var m = b.getFieldValue(prefix + "MODE");
+  var v = Number(b.getFieldValue(prefix + "VAL")) || 0;
+  return m === "mid" ? ["mid"] : [m, v];
+}
+function orchNum(b, n) { var v = b.getFieldValue(n); return v === null || v === undefined || v === "" ? 0 : Number(v); }
+function orchStr(b, n) { var v = b.getFieldValue(n); return v === null || v === undefined ? "" : String(v); }
+function orchBool(b, n) { return b.getFieldValue(n) === "TRUE" || b.getFieldValue(n) === true || b.getFieldValue(n) === "true"; }
+
+function orchOp(b) {
+  switch (b.type) {
+    case "cb_orch_show": return { op: "show", w: orchStr(b, "W"),
+      transition: b.getFieldValue("TRANS") === "none" ? { type: "none", dur: 0 }
+        : (b.getFieldValue("TRANS") === "fade" ? { type: "fade", dur: 120, from: 1 } : { type: "fadeScale", dur: 120, from: 0.94 }) };
+    case "cb_orch_hide": return { op: "hide", w: orchStr(b, "W"),
+      transition: b.getFieldValue("TRANS") === "none" ? { type: "none", dur: 0 } : { type: "fade", dur: 100 } };
+    case "cb_orch_move": return { op: "move", w: orchStr(b, "W"),
+      pos: orchPos(b, "X").concat(orchPos(b, "Y")), dur: orchNum(b, "DUR"), ease: b.getFieldValue("EASE") };
+    case "cb_orch_resize": return { op: "resize", w: orchStr(b, "W"), size: [orchNum(b, "W2"), orchNum(b, "H2")],
+      anchor: b.getFieldValue("ANCHOR"), dur: orchNum(b, "DUR"), ease: "outCubic" };
+    case "cb_orch_seq": return { op: "seq", w: orchStr(b, "W"), dir: orchStr(b, "DIR"),
+      fps: orchNum(b, "FPS"), step: orchNum(b, "STEP"), loop: orchBool(b, "LOOP") };
+    case "cb_orch_keyframe": return { op: "keyframe", w: orchStr(b, "W"), dir: orchStr(b, "DIR"), loop: orchBool(b, "LOOP") };
+    case "cb_orch_seq_stop": return { op: "seqStop", w: orchStr(b, "W") };
+    case "cb_orch_picture": return { op: "picture", w: orchStr(b, "W"), file: orchStr(b, "FILE") };
+    case "cb_orch_video": return { op: "video", w: orchStr(b, "W"), file: orchStr(b, "FILE"), loop: orchBool(b, "LOOP") };
+    case "cb_orch_text": return { op: "text", w: orchStr(b, "W"), text: orchStr(b, "TEXT"),
+      size: orchNum(b, "SIZE"), color: orchStr(b, "COLOR"), align: b.getFieldValue("ALIGN"),
+      spacing: orchNum(b, "SPACING"), x: orchNum(b, "X"), y: orchNum(b, "Y") };
+    case "cb_orch_rich": return { op: "text", w: orchStr(b, "W"),
+      rich: orchStr(b, "RICH").split("|").map(function (s) {
+        var i = s.indexOf(":");
+        return i < 0 ? [64, s] : [Number(s.slice(0, i)) || 64, s.slice(i + 1)];
+      }), align: b.getFieldValue("ALIGN"), x: orchNum(b, "X"), y: orchNum(b, "Y"), spacing: orchNum(b, "SPACING") };
+    case "cb_orch_deco": return { op: "deco", w: orchStr(b, "W"), shape: b.getFieldValue("SHAPE"),
+      at: [orchNum(b, "X"), orchNum(b, "Y")], size: orchNum(b, "SIZE"),
+      rot: orchNum(b, "ROT"), jitter: orchNum(b, "JITTER") };
+    case "cb_orch_bg": return { op: "bg", w: orchStr(b, "W"), color: orchStr(b, "COLOR") };
+    case "cb_orch_preload": return { op: "preload", w: orchStr(b, "W"), dir: orchStr(b, "DIR"), fps: orchNum(b, "FPS"), step: orchNum(b, "STEP"), loop: true };
+    case "cb_orch_unload": return { op: "unload", w: orchStr(b, "W"), dir: orchStr(b, "DIR") };
+    case "cb_orch_shake": return { op: "shake", w: orchStr(b, "W"), on: b.getFieldValue("ON") === "true",
+      amp: orchNum(b, "AMP"), interval: orchNum(b, "INTERVAL") };
+    case "cb_orch_rotate": return { op: "rotate", w: orchStr(b, "W"), degPerSec: orchNum(b, "DEG") };
+    case "cb_orch_raise": return { op: "raise", w: orchStr(b, "W") };
+    case "cb_orch_zoom": return { op: "zoomImage", w: orchStr(b, "W"), file: orchStr(b, "FILE"),
+      size: [orchNum(b, "W2"), orchNum(b, "H2")], zoomDur: orchNum(b, "ZOOM"),
+      fadeIn: orchNum(b, "FADEIN"), out: orchNum(b, "OUT") };
+    case "cb_orch_close": return { op: "close", w: orchStr(b, "W") };
+    case "cb_orch_audio": return { op: "audio", file: orchStr(b, "FILE"), volume: orchNum(b, "VOL") };
+    case "cb_orch_audio_stop": return { op: "audioStop" };
+    default: return null;
+  }
+}
+
+/** 把当前工作区的编排积木编译成运行时 JSON；没有编排根块时返回 null。 */
+function buildTimeline() {
+  var root = null;
+  ws.getTopBlocks(true).forEach(function (b) { if (b.type === "cb_orch_root" && !root) root = b; });
+  if (!root) return null;
+  var canvas = (root.getFieldValue("CANVAS") || "1920x1080").split("x");
+  var json = {
+    version: 1,
+    fps: orchNum(root, "FPS") || 30,
+    audio: orchStr(root, "AUDIO"),
+    canvas: [Number(canvas[0]) || 1920, Number(canvas[1]) || 1080],
+    windows: [],
+    cues: []
+  };
+  var wb = root.getInputTargetBlock("WINS");
+  while (wb) {
+    if (wb.type === "cb_orch_window") {
+      json.windows.push({
+        id: orchStr(wb, "ID"),
+        title: orchStr(wb, "TITLE"),
+        size: [orchNum(wb, "W"), orchNum(wb, "H")],
+        pos: orchPos(wb, "X").concat(orchPos(wb, "Y")),
+        closable: wb.getFieldValue("CLOSABLE") === "TRUE",
+        layer: 0
+      });
+    }
+    wb = wb.getNextBlock();
+  }
+  var cb = root.getInputTargetBlock("CUES");
+  while (cb) {
+    if (cb.type === "cb_orch_at") {
+      var ops = [];
+      var ob = cb.getInputTargetBlock("DO");
+      while (ob) {
+        var o = orchOp(ob);
+        if (o) ops.push(o);
+        ob = ob.getNextBlock();
+      }
+      json.cues.push({ t: orchNum(cb, "T"), do: ops });
+    }
+    cb = cb.getNextBlock();
+  }
+  return json;
+}
 
 // ===== 二维数组初始化积木：行数 × 列数 直接填数字，自动生成方形网格（不再用齿轮加行）=====
 // 行数和列数都是 field_input 数字，逻辑完全对称；改其中任意一个即重排网格，无需手动加行。
@@ -4214,6 +4681,35 @@ var toolbox = {
       { "kind": "block", "type": "cb_window_show_f3" },
       { "kind": "block", "type": "cb_set_second_window_source" },
       { "kind": "block", "type": "cb_set_second_window_preset" }
+    ]},
+    { "kind": "category", "name": "[Orch] 多窗口编排", "colour": 30, "contents": [
+      { "kind": "block", "type": "cb_orch_root" },
+      { "kind": "block", "type": "cb_orch_window" },
+      { "kind": "block", "type": "cb_orch_at" },
+      { "kind": "block", "type": "cb_orch_show" },
+      { "kind": "block", "type": "cb_orch_hide" },
+      { "kind": "block", "type": "cb_orch_move" },
+      { "kind": "block", "type": "cb_orch_resize" },
+      { "kind": "block", "type": "cb_orch_seq" },
+      { "kind": "block", "type": "cb_orch_keyframe" },
+      { "kind": "block", "type": "cb_orch_seq_stop" },
+      { "kind": "block", "type": "cb_orch_picture" },
+      { "kind": "block", "type": "cb_orch_video" },
+      { "kind": "block", "type": "cb_orch_text" },
+      { "kind": "block", "type": "cb_orch_rich" },
+      { "kind": "block", "type": "cb_orch_deco" },
+      { "kind": "block", "type": "cb_orch_bg" },
+      { "kind": "block", "type": "cb_orch_preload" },
+      { "kind": "block", "type": "cb_orch_unload" },
+      { "kind": "block", "type": "cb_orch_shake" },
+      { "kind": "block", "type": "cb_orch_rotate" },
+      { "kind": "block", "type": "cb_orch_raise" },
+      { "kind": "block", "type": "cb_orch_zoom" },
+      { "kind": "block", "type": "cb_orch_close" },
+      { "kind": "block", "type": "cb_orch_audio" },
+      { "kind": "block", "type": "cb_orch_audio_stop" },
+      { "kind": "block", "type": "cb_play_orchestration" },
+      { "kind": "block", "type": "cb_stop_orchestration" }
     ]}
   ]
 };
@@ -4256,6 +4752,22 @@ var cmdToolbox = (function (src) {
   var keep = ["cat.exec", "cat.cmd", "cat.loop", "cat.var", "cat.str", "cat.logic",
               "cat.math", "cat.state", "cat.player", "cat.func"].map(function (k) { return I18N.t(k); });
   var out = { kind: "categoryToolbox", contents: [] };
+  // 命令积木（EZCommand-blockly 映射）放在命令面板最前面
+  out.contents.push({
+    kind: "category", name: I18N.t("cat.ez"), colour: 45,
+    contents: [
+      { kind: "block", type: "ez_entity_effect" },
+      { kind: "block", type: "ez_world_weather" },
+      { kind: "block", type: "ez_world_tp_entity" },
+      { kind: "block", type: "ez_world_tp_pos" },
+      { kind: "block", type: "ez_server_ban" },
+      { kind: "block", type: "ez_server_pardon" },
+      { kind: "block", type: "ez_type_player" },
+      { kind: "block", type: "ez_type_uuid" },
+      { kind: "block", type: "ez_type_selector" },
+      { kind: "block", type: "ez_type_pos" }
+    ]
+  });
   (src.contents || []).forEach(function (c) {
     if (c.kind === "category" && keep.indexOf(c.name) >= 0) {
       out.contents.push(JSON.parse(JSON.stringify(c)));
@@ -4696,11 +5208,17 @@ function save() {
   try { xml = Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(ws)); } catch (e) { xml = ""; }
   var cmdJson = "";
   try { cmdJson = JSON.stringify(Blockly.serialization.workspaces.save(wsCmd)); } catch (e) { cmdJson = ""; }
+  // 编排积木同步编译出运行时 JSON（人可以直接改；改完再点保存会被积木覆盖）
+  var timelineJson = "";
+  try {
+    var tl = buildTimeline();
+    if (tl) timelineJson = JSON.stringify(tl, null, 2);
+  } catch (e) { timelineJson = ""; }
   setStatus(t("msg.saving") + (imports.length ? t("msg.saving.imports") + imports.length + t("msg.saving.imports2") : ""));
   fetch("/save", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: id, ext: "java", code: code, xml: xml, cmd: cmdJson })
+    body: JSON.stringify({ id: id, ext: "java", code: code, xml: xml, cmd: cmdJson, timeline: timelineJson })
   }).then(function (r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     // 保存成功后自动编译（照抄「编译」按钮逻辑：id 走 query param）
@@ -5433,7 +5951,7 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
     try { Blockly.hideChaff(); } catch (e) {}
     try { Blockly.setMainWorkspace(activeWs()); } catch (e) {}
     resizeWorkspace();
-    setTimeout(resizeWorkspace, 220);
+    setTimeout(resizeWorkspace, 340);
   }
 
   btns.forEach(function (b) {

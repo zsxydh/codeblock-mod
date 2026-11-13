@@ -530,6 +530,13 @@ public interface CodeContext {
      *  窗口尺寸自动跟随视频分辨率；loop=true 循环，false 播完定格末帧。音频暂不含。 */
     void setWindowVideo(String id, String videoName, boolean loop);
 
+    /** 播放多窗口编排文件（.timeline.json）：file 为存档 res/program/ 下文件名或绝对路径。
+     *  同一时间只允许一个编排在跑，重复调用会先停掉旧的。 */
+    boolean playOrchestration(String file);
+
+    /** 停止当前编排（关闭它创建的全部窗口与音频）。 */
+    void stopOrchestration();
+
     /**
      * 主窗口 F3 抑制开关。
      * @param suppressed true=小窗口镜像 F3 时，主窗口不再绘制 F3 文字（F3 完整迁移到小窗口）；

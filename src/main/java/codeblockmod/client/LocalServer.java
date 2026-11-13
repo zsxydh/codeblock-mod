@@ -152,6 +152,10 @@ public class LocalServer {
                 if (cmd != null) {
                     CodeBlockModClient.saveCmdProg(id, cmd);
                 }
+                String timeline = jsonString(body, "timeline");
+                if (timeline != null && !timeline.isEmpty()) {
+                    CodeBlockModClient.saveTimeline(id, timeline);
+                }
                 send(out, 200, "text/plain; charset=utf-8", "OK".getBytes(StandardCharsets.UTF_8));
             }
         } else if (path.equals("/compile") && "POST".equalsIgnoreCase(method)) {

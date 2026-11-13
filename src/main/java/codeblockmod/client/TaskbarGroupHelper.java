@@ -102,6 +102,30 @@ public final class TaskbarGroupHelper {
         }
     }
 
+    /** 把窗口提到同层级最前（不置顶、不抢焦点）。用于编排里的层级抬升。仅 Windows 有效。 */
+    public static boolean raise(long glfwHandle) {
+        if (glfwHandle == 0) return false;
+        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return false;
+        long hwnd = GLFWNativeWin32.glfwGetWin32Window(glfwHandle);
+        if (hwnd == 0) return false;
+        final long hwndTop = 0L;           // HWND_TOP
+        final int swpFlags = 0x0002 | 0x0001 | 0x0010; // SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+        try (Arena arena = Arena.ofConfined()) {
+            Linker linker = Linker.nativeLinker();
+            SymbolLookup user32 = SymbolLookup.libraryLookup("user32", arena);
+            MethodHandle setWindowPos = linker.downcallHandle(
+                    user32.find("SetWindowPos").orElseThrow(),
+                    FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN,
+                            ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                            ValueLayout.JAVA_INT));
+            return (boolean) setWindowPos.invoke(hwnd, hwndTop, 0, 0, 0, 0, swpFlags);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** 设置窗口的任务栏组（AppUserModelID）。aumid=null/空=清除（恢复与 MC 主窗口同组）。
      *  仅 Windows 有效，其余平台静默返回 false。 */
     public static boolean setGroup(long glfwHandle, String aumid) {

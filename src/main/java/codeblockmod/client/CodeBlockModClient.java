@@ -572,6 +572,27 @@ public class CodeBlockModClient implements ClientModInitializer {
         SecondWindowManager.getInstance().closeWindow(id);
     }
 
+    /** 播放多窗口编排（JSON 时间轴）。 */
+    public static boolean playTimeline(java.io.File file) {
+        if (AwaMode.isEnabled()) return false;
+        return TimelinePlayer.start(file);
+    }
+
+    /** 停止多窗口编排。 */
+    public static void stopTimeline() {
+        TimelinePlayer.stop();
+    }
+
+    /** 保存编排运行时 JSON（与 CB_<id>.java 同目录）。 */
+    public static void saveTimeline(String id, String json) {
+        try {
+            java.nio.file.Path p = codeblockmod.util.CodeBlockPaths.programsDir().resolve(id + ".timeline.json");
+            java.nio.file.Files.writeString(p, json, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            System.out.println("[CodeBlockMod] 编排 JSON 保存失败: " + t);
+        }
+    }
+
     /** 查询可配置第二窗口是否存活。 */
     public static boolean hasSecondWindow(String id) {
         if (AwaMode.isEnabled()) return false;

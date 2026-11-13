@@ -142,6 +142,7 @@ public class SecondWindowManager {
         volatile VideoPlayer videoPlayer = null; // 播放器实例（video 源独占，null=未播）
         volatile boolean videoLoop = true;  // 循环播放
         volatile boolean mediaResizePending = false; // 待按媒体尺寸重设窗口（主线程 tick 消费）
+        volatile boolean autoSizeFromSource = true;  // 窗口是否跟随图片/视频分辨率（编排窗口=false）
         volatile int mediaW = 0, mediaH = 0; // 媒体原始尺寸（resize 目标）
         volatile boolean mediaResizeApplied = false; // video 首帧 resize 已触发（防每帧重设）
         volatile boolean videoBroken = false;   // 视频打开失败（本源在本窗口不再重试，换源重置）
@@ -167,6 +168,251 @@ public class SecondWindowManager {
         // 待缩放（-1=无待办）：脚本线程只写数值，主线程 tickAll 代做 glfwSetWindowSize
         // （resize() 内部会切 GL 上下文+清屏+swap，跨线程直接调不安全，逐帧缩放会抖）
         volatile int pendingResizeW = -1, pendingResizeH = -1;
+        // ===== 编排扩展：显隐 / 透明度 / 层级 / 锚点缩放 / 帧级补间 =====
+        volatile int pendingVisible = 0;      // 0=无 1=显示 2=隐藏（主线程代做 glfwShowWindow/HideWindow）
+        volatile boolean scriptHidden = false; // 当前是否被编排隐藏（隐藏期间不渲染）
+        volatile double targetOpacity = 1.0;   // 目标整体透明度（0~1，glfwSetWindowOpacity）
+        double appliedOpacity = 1.0;           // 已应用值（值级去重，避免每帧调 GLFW）
+        volatile boolean raisePending = false; // 待抬升层级
+        volatile float contentAlpha = 1.0f;    // 基础画面透明度（入场/退场淡入淡出用）
+        volatile int resizeAnchor = 0;         // 尺寸动画锚点：0=左上，1=中心
+        volatile Anim anim = null;             // 当前补间（位置/尺寸/透明度）
+        volatile boolean initialHidden = false; // 创建时就不显示（编排窗口，等 show 指令）
+        volatile int shakeAmp = 0, shakeIntervalMs = 33;
+        volatile boolean shakeOn = false;
+        int shakeDx = 0, shakeDy = 0;
+        long shakeLastMs = 0L;
+
+        // ===== 编排扩展：序列帧 / 内容交叉淡化 / 内容旋转 =====
+        volatile SequenceFrames seq = null;     // 序列帧解码器（sequence 源）
+        volatile String seqName = "";
+        volatile float seqFps = 30f;
+        volatile int seqStep = 1;
+        volatile boolean seqLoop = true;
+        volatile boolean seqSizeApplied = false;
+        int prevTex = 0, prevTexW = 0, prevTexH = 0; // 内容切换时保留的上一张底图（交叉淡化）
+        volatile boolean crossfadePending = false;
+        long crossfadeStartNs = 0L;
+        long crossfadeDurNs = 120_000_000L;
+        volatile float contentRotDegPerSec = 0f;
+        double contentRotDeg = 0;
+        long lastRotNs = System.nanoTime();
+        ByteBuffer frameBuf = null;              // 序列帧上传复用缓冲（避免每帧分配）
+
+        // ===== 编排扩展：装饰层（AWT 画布：自定义字体/混排/字距/图形） =====
+        volatile WindowCanvas canvas = null;
+        int canvasTex = 0, canvasTexW = 0, canvasTexH = 0;
+        volatile boolean canvasDirty = false;
+        volatile boolean canvasRendering = false;
+        volatile java.awt.image.BufferedImage canvasPending = null;
+        long canvasLastRenderNs = 0L;
+
+        /** 帧级补间：位置、尺寸、整体透明度。由渲染帧驱动（不是 20Hz tick）。 */
+        static final class Anim {
+            long startNs, durNs;
+            long alphaStartNs, alphaDurNs;
+            boolean hasPos, hasSize, hasAlpha, anchorCenter;
+            int x0, y0, x1, y1, w0, h0, w1, h1, ccx, ccy;
+            float a0, a1;
+            int ease;
+        }
+
+        private static double ease(double t, int kind) {
+            switch (kind) {
+                case 1: { double u = 1 - t; return 1 - u * u * u; } // outCubic
+                case 2: return t * t * t;                            // inCubic
+                case 3: return 1 - (1 - t) * (1 - t);                // outQuad
+                default: return t;                                   // linear
+            }
+        }
+
+        /** 推进补间到 nowNs，直接应用几何/透明度（必须在主线程渲染帧调用）。 */
+        void stepAnim(long nowNs) {
+            Anim a = anim;
+            if (a == null || handle == 0L) return;
+            double t = a.durNs <= 0 ? 1.0 : (nowNs - a.startNs) / (double) a.durNs;
+            if (t < 0) t = 0;
+            if (t > 1) t = 1;
+            double e = ease(t, a.ease);
+            int nx = x, ny = y, nw = width, nh = height;
+            boolean geo = false;
+            if (a.hasSize) {
+                nw = Math.max(32, (int) Math.round(a.w0 + (a.w1 - a.w0) * e));
+                nh = Math.max(32, (int) Math.round(a.h0 + (a.h1 - a.h0) * e));
+                geo = true;
+            }
+            if (a.hasPos) {
+                nx = (int) Math.round(a.x0 + (a.x1 - a.x0) * e);
+                ny = (int) Math.round(a.y0 + (a.y1 - a.y0) * e);
+                geo = true;
+            } else if (a.hasSize && a.anchorCenter) {
+                nx = a.ccx - nw / 2;
+                ny = a.ccy - nh / 2;
+                geo = true;
+            }
+            if (a.hasAlpha) {
+                double ta = a.alphaDurNs <= 0 ? 1.0 : (nowNs - a.alphaStartNs) / (double) a.alphaDurNs;
+                if (ta < 0) ta = 0;
+                if (ta > 1) ta = 1;
+                double ea = ease(ta, a.ease);
+                targetOpacity = a.a0 + (a.a1 - a.a0) * ea;
+            }
+            if (geo) {
+                if (nw != width || nh != height) {
+                    width = nw; height = nh;
+                    GLFW.glfwSetWindowSize(handle, nw, nh);
+                }
+                if (nx != x || ny != y) {
+                    x = nx; y = ny;
+                    GLFW.glfwSetWindowPos(handle, nx, ny);
+                }
+            }
+            if (t >= 1.0 && (!a.hasAlpha || (nowNs - a.alphaStartNs) >= a.alphaDurNs)) anim = null;
+        }
+
+        /** 启动位置动画。 */
+        void animateTo(int tx, int ty, long durNs, int easeKind) {
+            Anim a = new Anim();
+            a.startNs = System.nanoTime();
+            a.durNs = Math.max(1, durNs);
+            a.hasPos = true;
+            a.x0 = baseX(); a.y0 = baseY();
+            a.x1 = tx; a.y1 = ty;
+            a.ease = easeKind;
+            anim = a;
+        }
+
+        /** 启动尺寸动画（anchorCenter=true 时中心不动）。 */
+        void animateSize(int tw, int th, long durNs, int easeKind, boolean anchorCenter) {
+            Anim a = new Anim();
+            a.startNs = System.nanoTime();
+            a.durNs = Math.max(1, durNs);
+            a.hasSize = true;
+            a.w0 = baseWidth(); a.h0 = baseHeight();
+            a.w1 = Math.max(32, tw); a.h1 = Math.max(32, th);
+            a.anchorCenter = anchorCenter;
+            a.ccx = baseX() + baseWidth() / 2;
+            a.ccy = baseY() + baseHeight() / 2;
+            a.ease = easeKind;
+            anim = a;
+        }
+
+        /** 从指定起始尺寸补间到目标尺寸（入场 0.94→1.0 用）。 */
+        void animateSizeFrom(int fromW, int fromH, int tw, int th, long durNs, int easeKind, boolean anchorCenter) {
+            animateSize(tw, th, durNs, easeKind, anchorCenter);
+            Anim a = anim;
+            if (a != null) { a.w0 = Math.max(32, fromW); a.h0 = Math.max(32, fromH); }
+        }
+
+        /** 启动整体透明度动画。 */
+        void fadeTo(double to, long durNs, int easeKind) {
+            Anim a = new Anim();
+            a.startNs = System.nanoTime();
+            a.durNs = Math.max(1, durNs);
+            a.hasAlpha = true;
+            a.alphaStartNs = a.startNs;
+            a.alphaDurNs = a.durNs;
+            a.a0 = (float) targetOpacity; a.a1 = (float) Math.max(0, Math.min(1, to));
+            a.ease = easeKind;
+            anim = a;
+        }
+
+        /** 入场：尺寸从 fromScale 放大到 1.0 + 透明度 0→1（同一时长）。 */
+        void animateEnter(double fromScale, long durNs, int easeKind) {
+            Anim a = new Anim();
+            a.startNs = System.nanoTime();
+            a.durNs = Math.max(1, durNs);
+            a.hasSize = true;
+            a.w0 = Math.max(32, (int) Math.round(baseWidth() * fromScale));
+            a.h0 = Math.max(32, (int) Math.round(baseHeight() * fromScale));
+            a.w1 = baseWidth(); a.h1 = baseHeight();
+            a.anchorCenter = true;
+            a.ccx = baseX() + baseWidth() / 2;
+            a.ccy = baseY() + baseHeight() / 2;
+            a.hasAlpha = true;
+            a.alphaStartNs = a.startNs;
+            a.alphaDurNs = a.durNs;
+            a.a0 = 0f; a.a1 = 1f;
+            a.ease = easeKind;
+            targetOpacity = 1.0;
+            anim = a;
+        }
+
+        /** 缩放入场：尺寸补间与透明度补间可用不同时长。 */
+        void animateZoomIn(double fromScale, long sizeDurNs, long alphaDurNs, int easeKind) {
+            Anim a = new Anim();
+            a.startNs = System.nanoTime();
+            a.durNs = Math.max(1, sizeDurNs);
+            a.hasSize = true;
+            a.w0 = Math.max(32, (int) Math.round(baseWidth() * fromScale));
+            a.h0 = Math.max(32, (int) Math.round(baseHeight() * fromScale));
+            a.w1 = baseWidth(); a.h1 = baseHeight();
+            a.anchorCenter = true;
+            a.ccx = baseX() + baseWidth() / 2;
+            a.ccy = baseY() + baseHeight() / 2;
+            a.hasAlpha = true;
+            a.alphaStartNs = a.startNs;
+            a.alphaDurNs = Math.max(1, alphaDurNs);
+            a.a0 = 0f; a.a1 = 1f;
+            a.ease = easeKind;
+            targetOpacity = 0.0;
+            anim = a;
+        }
+
+        /** 位置+尺寸同时补间（窗口缩放同时保持中心/左上逻辑）。 */
+        void animateBox(int tx, int ty, int tw, int th, long durNs, int easeKind, boolean anchorCenter) {
+            Anim a = new Anim();
+            a.startNs = System.nanoTime();
+            a.durNs = Math.max(1, durNs);
+            a.hasPos = true; a.hasSize = true;
+            a.x0 = baseX(); a.y0 = baseY(); a.x1 = tx; a.y1 = ty;
+            a.w0 = baseWidth(); a.h0 = baseHeight();
+            a.w1 = Math.max(32, tw); a.h1 = Math.max(32, th);
+            a.anchorCenter = anchorCenter;
+            a.ccx = baseX() + baseWidth() / 2;
+            a.ccy = baseY() + baseHeight() / 2;
+            a.ease = easeKind;
+            anim = a;
+        }
+
+        /** 主线程：应用显隐/透明度/抬升（每帧一次，值级去重）。 */
+        void applyWindowState() {
+            if (handle == 0L) return;
+            int v = pendingVisible;
+            if (v != 0) {
+                pendingVisible = 0;
+                if (v == 2 && !scriptHidden) {
+                    scriptHidden = true;
+                    GLFW.glfwHideWindow(handle);
+                } else if (v == 1 && scriptHidden) {
+                    scriptHidden = false;
+                    GLFW.glfwShowWindow(handle);
+                }
+            }
+            if (raisePending) {
+                raisePending = false;
+                TaskbarGroupHelper.raise(handle);
+            }
+            if (Math.abs(appliedOpacity - targetOpacity) > 0.002) {
+                appliedOpacity = targetOpacity;
+                GLFW.glfwSetWindowOpacity(handle, (float) Math.max(0.0, Math.min(1.0, appliedOpacity)));
+            }
+            // 抖动：围绕当前基准位置随机偏移，关闭时归位
+            if (shakeOn && shakeAmp > 0) {
+                long nowMs = System.currentTimeMillis();
+                if (nowMs - shakeLastMs >= Math.max(16, shakeIntervalMs)) {
+                    shakeLastMs = nowMs;
+                    java.util.Random rnd = new java.util.Random();
+                    shakeDx = rnd.nextInt(shakeAmp * 2 + 1) - shakeAmp;
+                    shakeDy = rnd.nextInt(shakeAmp * 2 + 1) - shakeAmp;
+                }
+                GLFW.glfwSetWindowPos(handle, x + shakeDx, y + shakeDy);
+            } else if (shakeDx != 0 || shakeDy != 0) {
+                shakeDx = 0; shakeDy = 0;
+                GLFW.glfwSetWindowPos(handle, x, y);
+            }
+        }
+
         // V3.36 任务栏分组代做（跨线程安全：只存值，主线程 tickAll 消费调 AUMID/图标）
         // null=无待办；""=恢复默认（与 MC 主窗口同组）；非空=组名
         volatile String pendingTaskbarGroup = null;
@@ -269,6 +515,8 @@ public class SecondWindowManager {
         /** V3.41：设置图片显示源：name=res/pictures/ 下相对路径或绝对路径；窗口尺寸自动跟随图片分辨率。 */
         void setPicture(String name) {
             stopVideo();
+            stopSeq();
+            beginContentSwitch();
             this.pictureName = (name == null) ? "" : name.trim();
             this.pictureLoaded = false;
             this.displaySource = "picture";
@@ -277,12 +525,59 @@ public class SecondWindowManager {
         /** V3.41：设置视频显示源：name=res/videos/ 下 mp4；窗口尺寸自动跟随视频分辨率。失败=切回图片空屏并留日志。 */
         void setVideo(String name, boolean loop) {
             stopVideo();
+            stopSeq();
+            beginContentSwitch();
             this.videoName = (name == null) ? "" : name.trim();
             this.videoLoop = loop;
             this.displaySource = "video";
         }
 
-        /** 停掉视频播放（切源/清屏时调）。 */
+        /** 编排：设置序列帧源：name=res/sequences/ 下目录名或绝对路径。 */
+        void setSequence(String name, float fps, int step, boolean loop) {
+            stopVideo();
+            String n = (name == null) ? "" : name.trim();
+            boolean reuse = seq != null && n.equals(seqName)
+                    && seqFps == (fps <= 0 ? 30f : fps) && seqStep == Math.max(1, step) && seqLoop == loop;
+            if (!reuse) stopSeq();
+            seqName = n;
+            seqFps = fps <= 0 ? 30f : fps;
+            seqStep = Math.max(1, step);
+            seqLoop = loop;
+            if (!reuse) seqSizeApplied = false;
+            beginContentSwitch();
+            displaySource = "sequence";
+        }
+
+        /** 预载：只建解码器并解前几帧，不切显示源（编排 preload 用）。 */
+        void prepareSequence(String name, float fps, int step, boolean loop) {
+            String n = (name == null) ? "" : name.trim();
+            if (seq != null && n.equals(seqName)) return;
+            stopSeq();
+            seqName = n;
+            seqFps = fps <= 0 ? 30f : fps;
+            seqStep = Math.max(1, step);
+            seqLoop = loop;
+            seqSizeApplied = false;
+            java.io.File d = resolveSeqDir(n);
+            if (d.isDirectory()) {
+                seq = new SequenceFrames(d, seqFps, seqStep, seqLoop);
+                seq.preload(6);
+            }
+        }
+
+        /** 停掉序列帧（切源/清屏时调）。 */
+        void stopSeq() {
+            SequenceFrames s = seq;
+            seq = null;
+            if (s != null) s.close();
+        }
+
+        /** 内容切换：让上一张底图参与 120ms 交叉淡化（主线程渲染时真正搬运纹理）。 */
+        void beginContentSwitch() {
+            if (imgTex != 0 || prevTex != 0) crossfadePending = true;
+        }
+
+        /** 停止视频播放（切源/清屏时调）。 */
         void stopVideo() {
             VideoPlayer vp = this.videoPlayer;
             this.videoPlayer = null;
@@ -440,6 +735,11 @@ public class SecondWindowManager {
                 // 重置 hint 到默认值，避免上一个窗口的 GLFW_FLOATING/FOCUS_ON_SHOW 等 hint
                 // 泄漏到后续创建的窗口（hint 是 GLFW 全局状态）
                 GLFW.glfwDefaultWindowHints();
+                // 编排窗口：创建即隐藏，等时间轴 show
+                if (initialHidden) {
+                    GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
+                    scriptHidden = true;
+                }
                 // 创建前设 hint：默认后台模式 → 显示时不抢焦点、初始不获焦点
                 if (!focusable) {
                     GLFW.glfwWindowHint(GLFW.GLFW_FOCUS_ON_SHOW, GLFW.GLFW_FALSE);
@@ -530,7 +830,7 @@ public class SecondWindowManager {
                 // 尺寸可拖拽（resizable 参数在 createWindow 时由 GLFW 控制；这里通过 setWindowSizeCallback 已允许 resize）
                 // 若 resizable=false，限制窗口尺寸=初始值（用 framebuffer 回调 + 固定 size 较麻烦，简化：resizable 仅作为语义标志）
 
-                GLFW.glfwShowWindow(handle);
+                if (!initialHidden) GLFW.glfwShowWindow(handle);
 
                 // 抢焦点（前台创建）：focusable=true 时请求窗口焦点，MC 主窗口会失去焦点 → 自动暂停
                 if (focusable) {
@@ -552,25 +852,12 @@ public class SecondWindowManager {
             }
         }
 
-        /** 改变窗口尺寸（立即生效 + 更新背景）。 */
+        /** 改变窗口尺寸（立即生效）。只改窗口尺寸，不再在这里清屏+swap：
+         *  逐帧缩放动画时每帧多一次 swap 会闪，且 viewport 由 renderTick 每帧同步。 */
         void resize(int w, int h) {
             if (handle == 0L) return;
             width = w; height = h;
             GLFW.glfwSetWindowSize(handle, w, h);
-            long prevCtx = GLFW.glfwGetCurrentContext();
-            GLFW.glfwMakeContextCurrent(handle);
-            GL11.glViewport(0, 0, w, h);
-            GL11.glClearColor(r, g, b, a);
-            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
-            GLFW.glfwSwapBuffers(handle);
-            if (prevCtx != 0L) {
-                GLFW.glfwMakeContextCurrent(prevCtx);
-                // 修复 viewport 污染：切回主 context 后恢复主窗口 viewport，解绑 FBO
-                int[] mw = new int[1], mh = new int[1];
-                GLFW.glfwGetFramebufferSize(prevCtx, mw, mh);
-                GL11.glViewport(0, 0, mw[0], mh[0]);
-                    // (LWJGL 3.4.1 未暴露 GL_FRAMEBUFFER 常量，FBO 解绑跳过)
-            }
         }
 
     /** 切换全屏 / 窗口化。仅当 fullscreenCap=true 时允许。
@@ -631,7 +918,11 @@ public class SecondWindowManager {
                 GLFW.glfwMakeContextCurrent(selfHandle);
                 if (textTex != 0) { GL11.glDeleteTextures(textTex); textTex = 0; }
                 if (imgTex != 0) { GL11.glDeleteTextures(imgTex); imgTex = 0; }
+                if (prevTex != 0) { GL11.glDeleteTextures(prevTex); prevTex = 0; }
+                if (canvasTex != 0) { GL11.glDeleteTextures(canvasTex); canvasTex = 0; }
                 if (whiteTex != 0) { GL11.glDeleteTextures(whiteTex); whiteTex = 0; }
+                stopSeq();
+                frameBuf = null;
                 releaseShareResources();
                 if (textVao != 0) { GL30.glDeleteVertexArrays(textVao); textVao = 0; }
                 if (textVbo != 0) { GL15.glDeleteBuffers(textVbo); textVbo = 0; }
@@ -666,9 +957,22 @@ public class SecondWindowManager {
                 //（回调时 current 是主窗口），不同步会导致窗口拖大后内容卡在创建尺寸的 viewport 区域里，
                 // 字相对窗口反向缩放（窗口大字占比小）。纹理尺寸=width×height，viewport 同步保证 1:1 显示。
                 GL11.glViewport(0, 0, Math.max(1, width), Math.max(1, height));
+                // 内容切换：把上一帧底图纹理转存为交叉淡化用的 prevTex（必须在清屏前，纹理属于本 context）
+                if (crossfadePending) {
+                    crossfadePending = false;
+                    if (prevTex != 0) GL11.glDeleteTextures(prevTex);
+                    prevTex = imgTex; prevTexW = imgTexW; prevTexH = imgTexH;
+                    imgTex = 0; imgTexW = 0; imgTexH = 0;
+                    crossfadeStartNs = System.nanoTime();
+                }
+                if (canvasTexReleasePending) {
+                    canvasTexReleasePending = false;
+                    if (canvasTex != 0) { GL11.glDeleteTextures(canvasTex); canvasTex = 0; canvasTexW = 0; canvasTexH = 0; }
+                }
                 GL11.glClearColor(r, g, b, a);
                 GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
                 renderScreenMirror();   // 主画面镜像打底（displaySource="screen" 时）
+                renderCanvasOverlay();  // 装饰层（文字/图形）
                 renderText();           // 文字叠加在上层
                 GLFW.glfwSwapBuffers(handle);
             } finally {
@@ -714,6 +1018,11 @@ public class SecondWindowManager {
 
         /** letterbox 绘制：保持纹理宽高比、最大化居中显示（HUD 特写用，避免任意窗口比例下图标变形）。 */
         private void drawFittedQuad(int texId, int texW, int texH) {
+            drawFittedQuad(texId, texW, texH, 1f, 0f);
+        }
+
+        /** letterbox 绘制 + 透明度/旋转。 */
+        private void drawFittedQuad(int texId, int texW, int texH, float alpha, float rotRad) {
             if (texId == 0 || texW <= 0 || texH <= 0) return;
             float winW = Math.max(1, width), winH = Math.max(1, height);
             float texAR = texW / (float) texH;
@@ -724,7 +1033,142 @@ public class SecondWindowManager {
             } else {
                 hw = 1f; hh = winAR / texAR;   // 窗口更高：左右顶满，上下留边
             }
-            drawQuad(texId, hw, hh);
+            drawQuad(texId, hw, hh, alpha, rotRad);
+        }
+
+        /** 序列帧目录解析：绝对路径直用；相对=res/sequences/名。 */
+        private static java.io.File resolveSeqDir(String name) {
+            String p = resolveMediaPath(name, codeblockmod.util.CodeBlockPaths.sequencesDir());
+            return new java.io.File(p);
+        }
+
+        /** 内容旋转角度（弧度，顺时针）；按时间累积，只对图片/序列帧生效。 */
+        private float rotationRadians() {
+            long now = System.nanoTime();
+            double dt = Math.min(0.25, (now - lastRotNs) / 1_000_000_000.0);
+            lastRotNs = now;
+            if (contentRotDegPerSec != 0f) contentRotDeg += contentRotDegPerSec * dt;
+            double deg = ((contentRotDeg % 360.0) + 360.0) % 360.0;
+            return (float) Math.toRadians(deg);
+        }
+
+        /** 内容交叉淡化：把上一张底图按剩余透明度叠在新内容上；结束即释放。 */
+        private void drawCrossfadeOverlay() {
+            if (prevTex == 0) return;
+            double t = (System.nanoTime() - crossfadeStartNs) / (double) Math.max(1, crossfadeDurNs);
+            if (t >= 1.0) {
+                GL11.glDeleteTextures(prevTex);
+                prevTex = 0; prevTexW = 0; prevTexH = 0;
+                return;
+            }
+            drawFittedQuad(prevTex, prevTexW, prevTexH, (float) (1.0 - t), 0f);
+        }
+
+        /** 设置装饰层（null=清除）。 */
+        void setCanvas(WindowCanvas c) {
+            canvas = c;
+            canvasDirty = true;
+            canvasLastRenderNs = 0L;
+        }
+
+        /** 清除装饰层。 */
+        void clearCanvas() {
+            canvas = null;
+            canvasDirty = false;
+            canvasPending = null;
+            canvasTexReleasePending = true;
+        }
+
+        /** 渲染装饰层：后台 AWT 出图，渲染线程只负责上传与贴图。 */
+        private void renderCanvasOverlay() {
+            WindowCanvas c = canvas;
+            if (c == null || c.isEmpty()) {
+                if (canvasTex != 0) { GL11.glDeleteTextures(canvasTex); canvasTex = 0; canvasTexW = 0; canvasTexH = 0; }
+                return;
+            }
+            long now = System.nanoTime();
+            boolean due = canvasDirty || (c.hasJitter() && now - canvasLastRenderNs > 80_000_000L);
+            if (due && !canvasRendering) {
+                canvasRendering = true;
+                canvasDirty = false;
+                canvasLastRenderNs = now;
+                final int w = Math.max(1, width), h = Math.max(1, height);
+                final WindowCanvas cc = c;
+                CANVAS_EXEC.submit(() -> {
+                    try {
+                        canvasPending = cc.render(w, h, now);
+                    } catch (Throwable ignored) {
+                    } finally {
+                        canvasRendering = false;
+                    }
+                });
+            }
+            java.awt.image.BufferedImage img = canvasPending;
+            if (img != null) {
+                canvasPending = null;
+                uploadCanvas(img);
+            }
+            if (canvasTex != 0) drawFullscreenQuad(canvasTex);
+        }
+
+        volatile boolean canvasTexReleasePending = false;
+
+        /** 上传装饰层画布到本窗口纹理。 */
+        private void uploadCanvas(java.awt.image.BufferedImage img) {
+            int w = img.getWidth(), h = img.getHeight();
+            int[] argb = img.getRGB(0, 0, w, h, null, 0, w);
+            int need = w * h * 4;
+            ByteBuffer buf = frameBuf;
+            if (buf == null || buf.capacity() < need) {
+                buf = ByteBuffer.allocateDirect(need).order(ByteOrder.nativeOrder());
+                frameBuf = buf;
+            }
+            buf.clear();
+            for (int p : argb) {
+                buf.put((byte) ((p >>> 16) & 0xFF));
+                buf.put((byte) ((p >>> 8) & 0xFF));
+                buf.put((byte) (p & 0xFF));
+                buf.put((byte) ((p >>> 24) & 0xFF));
+            }
+            buf.flip();
+            if (canvasTex == 0 || w != canvasTexW || h != canvasTexH) {
+                if (canvasTex != 0) GL11.glDeleteTextures(canvasTex);
+                canvasTex = GL11.glGenTextures();
+                canvasTexW = w; canvasTexH = h;
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, canvasTex);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, w, h, 0,
+                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+            } else {
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, canvasTex);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, w, h,
+                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+            }
+        }
+
+        /** ARGB 像素 → 复用缓冲 → 上传（序列帧用）。 */
+        private void uploadArgb(int[] argb, int w, int h) {
+            if (argb == null || w <= 0 || h <= 0) return;
+            int need = w * h * 4;
+            ByteBuffer buf = frameBuf;
+            if (buf == null || buf.capacity() < need) {
+                buf = ByteBuffer.allocateDirect(need).order(ByteOrder.nativeOrder());
+                frameBuf = buf;
+            }
+            buf.clear();
+            for (int p : argb) {
+                buf.put((byte) ((p >>> 16) & 0xFF));
+                buf.put((byte) ((p >>> 8) & 0xFF));
+                buf.put((byte) (p & 0xFF));
+                buf.put((byte) ((p >>> 24) & 0xFF));
+            }
+            buf.flip();
+            uploadImageTexture(buf, w, h);
         }
 
         /** V3.40：8 点扭曲网格绘制（Coons patch）。窗口内 3x3 基准点+偏移缩放 → 4 条二次贝塞尔边界曲线
@@ -957,6 +1401,8 @@ public class SecondWindowManager {
             GL20.glUseProgram(textShader);
             int uTex = GL20.glGetUniformLocation(textShader, "uTex");
             GL20.glUniform1i(uTex, 0);
+            GL20.glUniform1f(GL20.glGetUniformLocation(textShader, "uAlpha"), 1f);
+            GL20.glUniform1f(GL20.glGetUniformLocation(textShader, "uRot"), 0f);
             GL30.glBindVertexArray(textVao);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
@@ -971,6 +1417,11 @@ public class SecondWindowManager {
         /** 绘制带纹理的 NDC 四边形（halfW/halfH=1 为铺满窗口）。
          *  每次重写 VBO 数据（GL_DYNAMIC_DRAW）：HUD letterbox 与文字铺满共用同一 VBO，靠每次写入保证不串。 */
         private void drawQuad(int texId, float halfW, float halfH) {
+            drawQuad(texId, halfW, halfH, 1f, 0f);
+        }
+
+        /** 带整体透明度与纹理旋转（弧度）的四边形绘制。 */
+        private void drawQuad(int texId, float halfW, float halfH, float alpha, float rotRad) {
             if (texId == 0) return;
             ensureQuadPipeline();
             if (textShader == 0 || textVao == 0) return;
@@ -989,6 +1440,8 @@ public class SecondWindowManager {
             GL20.glUseProgram(textShader);
             int uTex = GL20.glGetUniformLocation(textShader, "uTex");
             GL20.glUniform1i(uTex, 0);
+            GL20.glUniform1f(GL20.glGetUniformLocation(textShader, "uAlpha"), Math.max(0f, Math.min(1f, alpha)));
+            GL20.glUniform1f(GL20.glGetUniformLocation(textShader, "uRot"), rotRad);
             GL30.glBindVertexArray(textVao);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
@@ -1045,6 +1498,8 @@ public class SecondWindowManager {
             GL20.glUseProgram(textShader);
             int uTex = GL20.glGetUniformLocation(textShader, "uTex");
             GL20.glUniform1i(uTex, 0);
+            GL20.glUniform1f(GL20.glGetUniformLocation(textShader, "uAlpha"), 1f);
+            GL20.glUniform1f(GL20.glGetUniformLocation(textShader, "uRot"), 0f);
             GL30.glBindVertexArray(textVao);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, whiteTex);
@@ -1122,6 +1577,8 @@ public class SecondWindowManager {
             GL20.glUseProgram(textShader);
             int uTex = GL20.glGetUniformLocation(textShader, "uTex");
             GL20.glUniform1i(uTex, 0);
+            GL20.glUniform1f(GL20.glGetUniformLocation(textShader, "uAlpha"), 1f);
+            GL20.glUniform1f(GL20.glGetUniformLocation(textShader, "uRot"), 0f);
             GL30.glBindVertexArray(textVao);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
@@ -1143,8 +1600,10 @@ public class SecondWindowManager {
                     + "layout(location=0) in vec2 aPos; layout(location=1) in vec2 aUV; out vec2 vUV;\n"
                     + "void main(){ vUV=aUV; gl_Position=vec4(aPos,0.0,1.0); }";
             String fs = "#version 330 core\n"
-                    + "in vec2 vUV; uniform sampler2D uTex; out vec4 frag;\n"
-                    + "void main(){ frag=texture(uTex,vUV); }";
+                    + "in vec2 vUV; uniform sampler2D uTex; uniform float uAlpha; uniform float uRot; out vec4 frag;\n"
+                    + "void main(){ vec2 p=vUV-0.5; float c=cos(uRot), s=sin(uRot);\n"
+                    + " p=vec2(p.x*c-p.y*s, p.x*s+p.y*c)+0.5;\n"
+                    + " vec4 col=texture(uTex,clamp(p,0.0,1.0)); col.a*=uAlpha; frag=col; }";
             int vsId = GL20.glCreateShader(GL20.GL_VERTEX_SHADER);
             GL20.glShaderSource(vsId, vs);
             GL20.glCompileShader(vsId);
@@ -1220,6 +1679,11 @@ public class SecondWindowManager {
          *  拖动窗口时自动暂停抓屏（避免 GPU→CPU 像素读回阻塞主线程导致拖动延迟 20-30 秒）。 */
         private void renderScreenMirror() {
             String src = displaySource;
+            // 非图片/序列帧/视频源：交叉淡化残留纹理直接释放，避免泄漏
+            if (prevTex != 0 && !"picture".equals(src) && !"sequence".equals(src) && !"video".equals(src)) {
+                GL11.glDeleteTextures(prevTex);
+                prevTex = 0; prevTexW = 0; prevTexH = 0;
+            }
             if (src == null || src.isEmpty()) {
             // 关闭：释放镜像纹理（定格模式下 imgTex 保留，只有显式关才删）
             if (imgTex != 0) {
@@ -1229,6 +1693,8 @@ public class SecondWindowManager {
             if ("video".equals(displaySource)) {
                 stopVideo();
             }
+            stopSeq();
+            if (prevTex != 0) { GL11.glDeleteTextures(prevTex); prevTex = 0; }
             pictureLoaded = false; // 图片源关闭后重开需重解
             videoBroken = false;
             mediaResizeApplied = false;
@@ -1287,7 +1753,37 @@ public class SecondWindowManager {
                     }
                     pictureLoaded = true;
                 }
-                if (imgTex != 0) drawFittedQuad(imgTex, imgTexW, imgTexH);
+                if (imgTex != 0) {
+                    drawFittedQuad(imgTex, imgTexW, imgTexH, contentAlpha, rotationRadians());
+                    drawCrossfadeOverlay();
+                }
+            } else if (src.equals("sequence")) {
+                // 序列帧：后台解码 + 有限缓存；每帧只取当前步并上传（不阻塞渲染线程）
+                if (seq == null && !seqName.isEmpty()) {
+                    java.io.File d = resolveSeqDir(seqName);
+                    if (d.isDirectory()) {
+                        seq = new SequenceFrames(d, seqFps, seqStep, seqLoop);
+                        seq.preload(3);
+                    } else {
+                        System.out.println("[CodeBlockMod] 序列帧目录未找到: " + seqName);
+                        seqName = "";
+                    }
+                }
+                if (seq != null) {
+                    SequenceFrames.Frame f = seq.current();
+                    if (f != null) {
+                        uploadArgb(f.argb, f.width, f.height);
+                        if (!seqSizeApplied) {
+                            seqSizeApplied = true;
+                            mediaW = f.width; mediaH = f.height;
+                            mediaResizePending = true;
+                        }
+                    }
+                }
+                if (imgTex != 0) {
+                    drawFittedQuad(imgTex, imgTexW, imgTexH, contentAlpha, rotationRadians());
+                    drawCrossfadeOverlay();
+                }
             } else if (src.equals("video")) {
                 // V3.41 视频：懒启动 VideoPlayer（主线程开文件）→每 tick pollFrame→上传→铺满
                 if (videoPlayer == null && !videoName.isEmpty() && !videoBroken) {
@@ -1323,7 +1819,10 @@ public class SecondWindowManager {
                         // 播完（非循环）：保留最后一帧（定格）
                     }
                 }
-                if (imgTex != 0) drawFittedQuad(imgTex, imgTexW, imgTexH);
+                if (imgTex != 0) {
+                    drawFittedQuad(imgTex, imgTexW, imgTexH, contentAlpha, 0f);
+                    drawCrossfadeOverlay();
+                }
             } else if (src.equals("snapshot")) {
                 // 快照：当帧同步抓一帧后定格（displaySource 切回 ""，imgTex 保留继续显示）。
                 // 同步路径需拖动保护（glReadPixels 同步阻塞会卡主线程）。
@@ -2109,6 +2608,13 @@ public class SecondWindowManager {
     }
 
     private static SecondWindowManager instance;
+    /** 装饰层渲染线程（AWT，单线程串行；不阻塞渲染线程）。 */
+    private static final java.util.concurrent.ExecutorService CANVAS_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "CodeBlock-Canvas");
+                t.setDaemon(true);
+                return t;
+            });
     private final ConcurrentMap<String, ConfigurableWindow> windows = new ConcurrentHashMap<>();
 
     public static SecondWindowManager getInstance() {
@@ -2171,6 +2677,35 @@ public class SecondWindowManager {
         windows.put(id, cw);
         System.out.println("[CodeBlockMod] 可配置窗口已登记（等待主线程创建）: " + id + " " + w + "x" + h + " focusable=" + focusable);
         return id;
+    }
+
+    /** 编排：跨线程创建“创建即隐藏”的窗口（等时间轴 show）。 */
+    public String requestCreateHidden(String id, int width, int height, int x, int y,
+                                      boolean closable, boolean fullscreenCap, boolean resizable,
+                                      boolean focusable) {
+        String wid = requestCreate(id, width, height, x, y, closable, fullscreenCap, resizable, focusable);
+        ConfigurableWindow cw = windows.get(wid);
+        if (cw != null) {
+            cw.initialHidden = true;
+            cw.scriptHidden = true;
+        }
+        return wid;
+    }
+
+    /** 编排：窗口抖动开关。 */
+    public void setWindowShake(String id, boolean on, int amplitude, int intervalMs) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw == null) return;
+        cw.shakeAmp = Math.max(0, amplitude);
+        cw.shakeIntervalMs = Math.max(16, intervalMs);
+        cw.shakeOn = on;
+        if (!on) cw.shakeLastMs = 0L;
+    }
+
+    /** 编排：预载序列帧（不切显示源）。 */
+    public void prepareWindowSequence(String id, String dir, float fps, int step, boolean loop) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.prepareSequence(dir, fps, step, loop);
     }
 
     /** 改变窗口尺寸。 */
@@ -2353,6 +2888,79 @@ public class SecondWindowManager {
         }
     }
 
+    /** 编排：窗口是否跟随图片/视频分辨率自动改尺寸。 */
+    public void setWindowAutoSize(String id, boolean auto) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.autoSizeFromSource = auto;
+    }
+
+    /** 编排：显示/隐藏窗口（不销毁，保留已解码内容）。 */
+    public void setWindowVisible(String id, boolean visible) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.pendingVisible = visible ? 1 : 2;
+    }
+
+    /** 编排：整体窗口透明度 0~1（Windows 走 glfwSetWindowOpacity）。 */
+    public void setWindowOpacity(String id, double opacity) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.targetOpacity = Math.max(0.0, Math.min(1.0, opacity));
+    }
+
+    /** 编排：把窗口提到同层最前。 */
+    public void raiseWindow(String id) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.raisePending = true;
+    }
+
+    /** 编排：位置补间（ease: 0=linear 1=outCubic 2=inCubic 3=outQuad）。 */
+    public void animateWindowMove(String id, int x, int y, int durMs, int ease) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.animateTo(x, y, Math.max(0, durMs) * 1_000_000L, ease);
+    }
+
+    /** 编排：尺寸补间（center=true 时中心不动）。 */
+    public void animateWindowSize(String id, int w, int h, int durMs, int ease, boolean center) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.animateSize(w, h, Math.max(0, durMs) * 1_000_000L, ease, center);
+    }
+
+    /** 编排：入场（尺寸 1.0 缩放 + 透明度 0→1，同时长）。 */
+    public void animateWindowEnter(String id, double fromScale, int durMs, int ease) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.animateEnter(fromScale, Math.max(1, durMs) * 1_000_000L, ease);
+    }
+
+    /** 编排：缩放入场（尺寸与透明度不同时长）。 */
+    public void animateWindowZoomIn(String id, double fromScale, int sizeDurMs, int alphaDurMs, int ease) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.animateZoomIn(fromScale, Math.max(1, sizeDurMs) * 1_000_000L,
+                Math.max(1, alphaDurMs) * 1_000_000L, ease);
+    }
+
+    /** 编排：从指定起始尺寸补间到目标尺寸。 */
+    public void animateWindowSizeFrom(String id, int fromW, int fromH, int w, int h, int durMs, int ease, boolean center) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.animateSizeFrom(fromW, fromH, w, h, Math.max(0, durMs) * 1_000_000L, ease, center);
+    }
+
+    /** 编排：位置+尺寸同时补间。 */
+    public void animateWindowBox(String id, int x, int y, int w, int h, int durMs, int ease, boolean center) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.animateBox(x, y, w, h, Math.max(0, durMs) * 1_000_000L, ease, center);
+    }
+
+    /** 编排：整体透明度补间。 */
+    public void fadeWindow(String id, double to, int durMs, int ease) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.fadeTo(to, Math.max(0, durMs) * 1_000_000L, ease);
+    }
+
+    /** 编排：基础画面透明度（入场/退场淡入淡出，不影响窗口背景）。 */
+    public void setWindowContentAlpha(String id, float alpha) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.contentAlpha = Math.max(0f, Math.min(1f, alpha));
+    }
+
     /** V3.41：窗口显示图片：name=res/pictures/ 相对路径或绝对路径；窗口尺寸自动跟随图片分辨率。 */
     public void setWindowPicture(String id, String name) {
         ConfigurableWindow cw = windows.get(id);
@@ -2368,6 +2976,42 @@ public class SecondWindowManager {
         if (cw != null) {
             cw.setVideo(name, loop);
         }
+    }
+
+    /** 编排：窗口播放序列帧（dir=res/sequences/ 下目录名或绝对路径）。 */
+    public void setWindowSequence(String id, String dir, float fps, int step, boolean loop) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.setSequence(dir, fps, step, loop);
+    }
+
+    /** 编排：停止序列帧。 */
+    public void stopWindowSequence(String id) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.stopSeq();
+    }
+
+    /** 编排：从头播放序列帧。 */
+    public void restartWindowSequence(String id) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null && cw.seq != null) cw.seq.restart();
+    }
+
+    /** 编排：内容旋转速度（度/秒，顺时针，0=停）。 */
+    public void setWindowContentRotation(String id, float degPerSec) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.contentRotDegPerSec = degPerSec;
+    }
+
+    /** 编排：设置窗口装饰层（文字/图形画布）。 */
+    public void setWindowCanvas(String id, WindowCanvas canvas) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.setCanvas(canvas);
+    }
+
+    /** 编排：清除窗口装饰层。 */
+    public void clearWindowCanvas(String id) {
+        ConfigurableWindow cw = windows.get(id);
+        if (cw != null) cw.clearCanvas();
     }
 
     /** V3.36：设置任务栏分组：同组窗口堆叠为一个独立任务栏图标（与 MC 主窗口分开）。
@@ -2528,18 +3172,7 @@ public class SecondWindowManager {
                 }
                 continue;
             }
-            // 待移动：主线程代做 glfwSetWindowPos（比关闭+重建轻量）
-            if (cw.pendingMoveX != -999) {
-                GLFW.glfwSetWindowPos(cw.handle, cw.pendingMoveX, cw.pendingMoveY);
-                cw.x = cw.pendingMoveX; cw.y = cw.pendingMoveY;
-                cw.pendingMoveX = -999; cw.pendingMoveY = -999;
-            }
-            // 待缩放：主线程代做 glfwSetWindowSize（脚本线程只写数值，逐帧缩放安全）
-            if (cw.pendingResizeW > 0 && cw.pendingResizeH > 0) {
-                int nw = cw.pendingResizeW, nh = cw.pendingResizeH;
-                cw.pendingResizeW = -1; cw.pendingResizeH = -1;
-                cw.resize(nw, nh);
-            }
+            // 待移动/待缩放：已挪到 tickFrame（渲染帧驱动，60+fps），这里不再处理
             // V3.36 待分组：主线程代做 AUMID+图标（任务栏独立分组/同组堆叠）
             if (cw.pendingTaskbarGroup != null) {
                 cw.applyTaskbarGroup();
@@ -2548,10 +3181,12 @@ public class SecondWindowManager {
             // V3.41c 容差≥4px：同尺寸反复 setPicture/setVideo（循环脚本）不再每帧 glfwSetWindowSize+清屏闪动
             if (cw.mediaResizePending) {
                 cw.mediaResizePending = false;
-                int mw = Math.min(Math.max(1, cw.mediaW), 1600);
-                int mh = Math.min(Math.max(1, cw.mediaH), 900);
-                if (Math.abs(cw.width - mw) > 4 || Math.abs(cw.height - mh) > 4) {
-                    cw.resize(mw, mh);
+                if (cw.autoSizeFromSource) {
+                    int mw = Math.min(Math.max(1, cw.mediaW), 1600);
+                    int mh = Math.min(Math.max(1, cw.mediaH), 900);
+                    if (Math.abs(cw.width - mw) > 4 || Math.abs(cw.height - mh) > 4) {
+                        cw.resize(mw, mh);
+                    }
                 }
             }
             // 若用户通过 × 关闭（destroy() 已被 close callback 调过），从 map 移除
@@ -2559,12 +3194,35 @@ public class SecondWindowManager {
         }
     }
 
+    /** 帧级管理（渲染帧驱动，60+fps）：补间 → 移动/缩放 → 显隐/透明度/层级。
+     *  与 20Hz 的 tickAll 分离，保证编排动画不是 20fps 台阶。 */
+    public void tickFrame() {
+        long now = System.nanoTime();
+        for (ConfigurableWindow cw : windows.values()) {
+            if (!cw.created || cw.destroyed || cw.handle == 0L) continue;
+            cw.stepAnim(now);
+            if (cw.pendingMoveX != -999) {
+                GLFW.glfwSetWindowPos(cw.handle, cw.pendingMoveX, cw.pendingMoveY);
+                cw.x = cw.pendingMoveX; cw.y = cw.pendingMoveY;
+                cw.pendingMoveX = -999; cw.pendingMoveY = -999;
+            }
+            if (cw.pendingResizeW > 0 && cw.pendingResizeH > 0) {
+                int nw = cw.pendingResizeW, nh = cw.pendingResizeH;
+                cw.pendingResizeW = -1; cw.pendingResizeH = -1;
+                cw.resize(nw, nh);
+            }
+            cw.applyWindowState();
+        }
+        codeblockmod.client.TimelinePlayer.tick();
+    }
+
     /** V3.30：全窗口渲染（onFrameEndCapture/renderFrame RETURN 驱动，每渲染帧 60+fps）。
      *  帧级驱动替代旧 END_CLIENT_TICK（20Hz）——镜像延迟从 ~100ms 降到 ≤1 帧。
      *  黑屏窗口只清背景+swap。 */
     private void renderAllWindows() {
+        tickFrame();
         for (ConfigurableWindow cw : windows.values()) {
-            if (!cw.created || cw.destroyed || cw.handle == 0L) continue;
+            if (!cw.created || cw.destroyed || cw.handle == 0L || cw.scriptHidden) continue;
             if (codeblockmod.client.RenderRedirect.isWindowSuppressed(cw.id)) {
                 // 黑屏窗口：清背景+swap（轻量路径）
                 long prevCtx = GLFW.glfwGetCurrentContext();

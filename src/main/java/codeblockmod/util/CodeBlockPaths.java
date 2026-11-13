@@ -51,6 +51,14 @@ public final class CodeBlockPaths {
             Files.createDirectories(videosDir());
         } catch (Exception ignored) {
         }
+        try {
+            Files.createDirectories(sequencesDir());
+        } catch (Exception ignored) {
+        }
+        try {
+            Files.createDirectories(fontsDir());
+        } catch (Exception ignored) {
+        }
         migrateOldPrograms();
     }
 
@@ -76,6 +84,14 @@ public final class CodeBlockPaths {
         }
         try {
             Files.createDirectories(videosDir());
+        } catch (Exception ignored) {
+        }
+        try {
+            Files.createDirectories(sequencesDir());
+        } catch (Exception ignored) {
+        }
+        try {
+            Files.createDirectories(fontsDir());
         } catch (Exception ignored) {
         }
         migrateOldPrograms();
@@ -109,6 +125,16 @@ public final class CodeBlockPaths {
     /** V3.41 视频目录：<存档>/res/videos（mp4/H.264，「播放视频」相对路径从这里解析） */
     public static Path videosDir() {
         return root().resolve("res").resolve("videos");
+    }
+
+    /** 序列帧目录：<存档>/res/sequences（每组一个子目录，可带 metadata.json 关键帧表） */
+    public static Path sequencesDir() {
+        return root().resolve("res").resolve("sequences");
+    }
+
+    /** 字体目录：<存档>/res/fonts（编排装饰层自定义字体 ttf/otf） */
+    public static Path fontsDir() {
+        return root().resolve("res").resolve("fonts");
     }
 
     /** 仅放 .class（路径 B，外部 IDE 编译产物） */

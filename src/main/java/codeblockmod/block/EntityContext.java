@@ -1284,6 +1284,24 @@ public class EntityContext implements CodeContext {
     }
 
     @Override
+    public boolean playOrchestration(String file) {
+        checkInterrupted();
+        String t = file == null ? "" : file.trim();
+        if (t.isEmpty()) return false;
+        java.io.File f = new java.io.File(t);
+        if (!f.isAbsolute()) {
+            f = codeblockmod.util.CodeBlockPaths.programsDir().resolve(t).toFile();
+        }
+        return codeblockmod.client.CodeBlockModClient.playTimeline(f);
+    }
+
+    @Override
+    public void stopOrchestration() {
+        checkInterrupted();
+        codeblockmod.client.CodeBlockModClient.stopTimeline();
+    }
+
+    @Override
     public boolean hasF3Content() {
         checkInterrupted();
         return codeblockmod.client.CodeBlockModClient.hasF3Content();
