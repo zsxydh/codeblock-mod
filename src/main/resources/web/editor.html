@@ -995,6 +995,8 @@ var I18N = (function () {
       "ctx2.blockClean": "整理积木", "ctx2.refresh": "刷新页面", "ctx2.clearConsole": "清除控制台",
       "mode.block": "代码方块", "mode.cmd": "命令", "mode.blockTitle": "代码方块编辑器", "mode.cmdTitle": "命令编辑器",
       "cat.ez": "EZ 命令积木",
+      "cat.ez_entity": "[EZ] 实体", "cat.ez_event": "[EZ] 事件", "cat.ez_server": "[EZ] 服务器",
+      "cat.ez_type": "[EZ] 类型", "cat.ez_world": "[EZ] 世界",
       "json.help.title": "JSON 字段说明",
       "json.help.body": "format: codeblock.program（固定标识）\nversion: 1（格式版本，当前只支持 1）\nmeta.name: 方块 ID\nmeta.editor: block 或 cmd\nmeta.savedAt: 导出时间\nconfig.ext: java\nworkspace: 代码方块面板（含变量与过程）\ncommandWorkspace: 命令面板\n\nworkspace.blocks.blocks[]: 顶层积木数组。每项含 type（类型）、x/y（坐标）、fields（字段值）、inputs（子积木）、next（下一个积木）。\nworkspace.variables[]: 变量列表。\n\n改数值时只需改 fields 里的值；导入会先整份校验，任何一处不合法都会拒绝并保留当前内容。",
       "json.no.id": "缺少方块 ID，无法导出", "json.export.ok": "已导出 JSON 文件",
@@ -1061,6 +1063,8 @@ var I18N = (function () {
       "ctx2.blockClean": "Clean up blocks", "ctx2.refresh": "Reload page", "ctx2.clearConsole": "Clear console",
       "mode.block": "Code blocks", "mode.cmd": "Commands", "mode.blockTitle": "Code Block Editor", "mode.cmdTitle": "Command Editor",
       "cat.ez": "EZ command blocks",
+      "cat.ez_entity": "[EZ] Entity", "cat.ez_event": "[EZ] Event", "cat.ez_server": "[EZ] Server",
+      "cat.ez_type": "[EZ] Type", "cat.ez_world": "[EZ] World",
       "json.help.title": "JSON field reference",
       "json.help.body": "format: codeblock.program (fixed identifier)\nversion: 1 (format version, only 1 is supported)\nmeta.name: block id\nmeta.editor: block or cmd\nmeta.savedAt: export time\nconfig.ext: java\nworkspace: code-block panel (variables and procedures)\ncommandWorkspace: command panel\n\nworkspace.blocks.blocks[]: top-level blocks. Each has type, x/y, fields, inputs and next.\nworkspace.variables[]: variable list.\n\nEdit only values inside fields. Import validates the whole file first and keeps the current program if anything is invalid.",
       "json.no.id": "Missing block id, cannot export", "json.export.ok": "JSON file exported",
@@ -1085,6 +1089,8 @@ var I18N = (function () {
     "cat.arr2": "[Array2] 2D массивы", "cat.player": "[Player] Игрок", "cat.func": "[Func] Процедуры",
     "cat.lib": "[Lib] Импорт (~100)", "cat.chat": "[Chat] Консоль/Чат", "cat.cmd": "[CMD] Команды",
     "cat.audio": "[Audio] Аудио", "cat.win": "[Win] Мини-окна",
+    "cat.ez_entity": "[EZ] Сущность", "cat.ez_event": "[EZ] Событие", "cat.ez_server": "[EZ] Сервер",
+    "cat.ez_type": "[EZ] Тип", "cat.ez_world": "[EZ] Мир",
     "msg.ok": "✓ Сохранено и скомпилировано!", "msg.compiling": "Компиляция…", "msg.saving": "Сохранение…",
     "msg.rename.btn": "Переименовать",
     "blk.picture": "показать картинку id%1 файл%2", "blk.video": "воспроизвести видео id%1 файл%2 цикл%3" };
@@ -1098,6 +1104,8 @@ var I18N = (function () {
     "cat.arr2": "[Array2] 2차원 배열", "cat.player": "[Player] 플레이어", "cat.func": "[Func] 절차",
     "cat.lib": "[Lib] 임포트 (~100)", "cat.chat": "[Chat] 콘솔/채팅", "cat.cmd": "[CMD] 명령 블록",
     "cat.audio": "[Audio] 오디오", "cat.win": "[Win] 미니 창",
+    "cat.ez_entity": "[EZ] 엔티티", "cat.ez_event": "[EZ] 이벤트", "cat.ez_server": "[EZ] 서버",
+    "cat.ez_type": "[EZ] 유형", "cat.ez_world": "[EZ] 세계",
     "msg.ok": "✓ 저장 및 컴파일 성공!", "msg.compiling": "컴파일 중…", "msg.saving": "저장 중…",
     "msg.rename.btn": "이름 변경",
     "blk.picture": "그림 표시 id%1 파일%2", "blk.video": "영상 재생 id%1 파일%2 반복%3" };
@@ -1111,6 +1119,8 @@ var I18N = (function () {
     "cat.arr2": "[Array2] مصفوفات 2D", "cat.player": "[Player] اللاعب", "cat.func": "[Func] إجراءات",
     "cat.lib": "[Lib] استيراد (~100)", "cat.chat": "[Chat] تحكم/دردشة", "cat.cmd": "[CMD] كتل أوامر",
     "cat.audio": "[Audio] صوت", "cat.win": "[Win] نوافذ صغيرة",
+    "cat.ez_entity": "[EZ] كيان", "cat.ez_event": "[EZ] حدث", "cat.ez_server": "[EZ] خادم",
+    "cat.ez_type": "[EZ] نوع", "cat.ez_world": "[EZ] عالم",
     "msg.ok": "✓ تم الحفظ والترجمة!", "msg.compiling": "جارٍ الترجمة…", "msg.saving": "جارٍ الحفظ…",
     "msg.rename.btn": "إعادة تسمية",
     "blk.picture": "إظهار صورة id%1 ملف%2", "blk.video": "تشغيل فيديو id%1 ملف%2 تكرار%3" };
@@ -1124,6 +1134,8 @@ var I18N = (function () {
     "cat.arr2": "[Array2] Tableaux 2D", "cat.player": "[Player] Joueur", "cat.func": "[Func] Procédures",
     "cat.lib": "[Lib] Imports (~100)", "cat.chat": "[Chat] Console/Chat", "cat.cmd": "[CMD] Blocs de commande",
     "cat.audio": "[Audio] Audio", "cat.win": "[Win] Mini-fenêtres",
+    "cat.ez_entity": "[EZ] Entité", "cat.ez_event": "[EZ] Événement", "cat.ez_server": "[EZ] Serveur",
+    "cat.ez_type": "[EZ] Type", "cat.ez_world": "[EZ] Monde",
     "msg.ok": "✓ Enregistré et compilé !", "msg.compiling": "Compilation…", "msg.saving": "Enregistrement…",
     "msg.rename.btn": "Renommer",
     "blk.picture": "afficher image id%1 fichier%2", "blk.video": "lire vidéo id%1 fichier%2 boucle%3" };
@@ -3362,7 +3374,7 @@ Blockly.common.defineBlocksWithJsonArray([
     "args0": [{ "type": "field_dropdown", "name": "SEL", "options": [
       ["最近玩家", "@p"], ["随机玩家", "@r"], ["所有实体", "@e"], ["所有玩家", "@a"], ["自己", "@s"]
     ]}],
-    "output": "String", "colour": 240, "tooltip": "实体选择器" },
+    "output": "String", "colour": 240, "mutator": "ez_selector_mutator", "tooltip": "实体选择器（齿轮可加距离/名字条件）" },
   { "type": "ez_type_selector_adv", "message0": "目标 %1 距离 %2 名字 %3",
     "args0": [
       { "type": "field_dropdown", "name": "SEL", "options": [
@@ -3415,8 +3427,8 @@ Blockly.common.defineBlocksWithJsonArray([
       { "type": "input_value", "name": "TO", "check": "String" }
     ],
     "inputsInline": true,
-    "previousStatement": null, "nextStatement": null, "colour": 230,
-    "tooltip": "/tp <来源> <x> <y> <z>" },
+    "previousStatement": null, "nextStatement": null, "colour": 230, "mutator": "ez_tp_mutator",
+    "tooltip": "/tp <来源> <x> <y> <z>（齿轮可设置朝向）" },
   { "type": "ez_world_tp_pos_facing", "message0": "%1 传送到 %2 朝向 %3 %4",
     "args0": [
       { "type": "input_value", "name": "FROM", "check": "String" },
@@ -3435,8 +3447,225 @@ Blockly.common.defineBlocksWithJsonArray([
   { "type": "ez_server_pardon", "message0": "解除封禁 %1",
     "args0": [{ "type": "input_value", "name": "PLAYER", "check": "String" }],
     "previousStatement": null, "nextStatement": null, "colour": 120,
-    "tooltip": "/pardon <玩家>" }
+    "tooltip": "/pardon <玩家>" },
+  { "type": "ez_event_onfunction", "message0": "当函数 %1 执行时",
+    "args0": [{ "type": "field_input", "name": "NAME", "text": "test:test" }],
+    "previousStatement": null, "nextStatement": null, "colour": 60,
+    "tooltip": "函数执行时运行下方命令（映射自 EZCommand 事件积木）" },
+  { "type": "ez_type_selector_nomutator", "message0": "目标 %1",
+    "args0": [{ "type": "field_dropdown", "name": "SEL", "options": [
+      ["最近玩家", "p"], ["随机玩家", "r"], ["所有实体", "e"], ["所有玩家", "a"], ["自己", "s"]
+    ]}],
+    "output": "String", "colour": 240, "tooltip": "基础实体选择器（不带齿轮）" },
+  { "type": "ez_type_player_mode", "message0": "模式 %1",
+    "args0": [{ "type": "field_dropdown", "name": "MODE", "options": [
+      ["玩家名", "nickname"], ["选择器", "selector"], ["UUID", "uuid"]
+    ]}],
+    "nextStatement": "selector", "colour": 240,
+    "tooltip": "选择目标模式并连接对应类型块" },
+  { "type": "ez_selector_root", "message0": "选择器条件 %1",
+    "args0": [{ "type": "input_statement", "name": "OPTIONS" }],
+    "colour": 230, "tooltip": "选择器条件容器（齿轮内部使用）" },
+  { "type": "ez_selector_distance", "message0": "距离 %1",
+    "args0": [{ "type": "field_checkbox", "name": "RANGE", "checked": false }],
+    "previousStatement": "selector", "nextStatement": "selector", "colour": 230,
+    "tooltip": "距离条件（齿轮内部使用）" },
+  { "type": "ez_selector_name", "message0": "名字",
+    "previousStatement": "selector", "nextStatement": "selector", "colour": 230,
+    "tooltip": "名字条件（齿轮内部使用）" },
+  { "type": "ez_tp_direction", "message0": "朝向 %1",
+    "args0": [{ "type": "field_dropdown", "name": "DIRECTION", "options": [
+      ["保持原方向", "KEEP_ORIGINAL"], ["指定角度", "DEFINE_FACING"],
+      ["指定坐标", "DEFINE_POS"], ["指定实体", "DEFINE_ENTITY"]
+    ]}],
+    "colour": 230, "tooltip": "传送朝向（齿轮内部使用）" }
 ]);
+
+// ===== 齿轮（mutator）移植自 EZCommand-blockly：选择器条件 / 传送朝向 =====
+Blockly.Extensions.registerMutator("ez_selector_mutator", {
+  useDistance: false, useDistanceRange: false, useName: false,
+  mutationToDom: function () {
+    var c = Blockly.utils.xml.createElement("mutation");
+    c.setAttribute("useDistance", this.useDistance);
+    if (this.useDistance) c.setAttribute("useDistanceRange", this.useDistanceRange);
+    c.setAttribute("useName", this.useName);
+    return c;
+  },
+  domToMutation: function (xml) {
+    this.useDistance = xml.getAttribute("useDistance") == "true";
+    if (this.useDistance) this.useDistanceRange = xml.getAttribute("useDistanceRange") == "true";
+    else this.useDistanceRange = false;
+    this.useName = xml.getAttribute("useName") == "true";
+    this.updateShape();
+  },
+  saveExtraState: function () {
+    var s = Object.create(null);
+    s.useDistance = this.useDistance;
+    if (this.useDistance) s.useDistanceRange = this.useDistanceRange;
+    s.useName = this.useName;
+    return s;
+  },
+  loadExtraState: function (s) {
+    this.useDistance = s.useDistance;
+    if (this.useDistance) this.useDistanceRange = s.useDistanceRange;
+    else this.useDistanceRange = false;
+    this.useName = s.useName;
+    this.updateShape();
+  },
+  decompose: function (workspace) {
+    var root = workspace.newBlock("ez_selector_root");
+    root.initSvg();
+    var conn = root.getInput("OPTIONS").connection;
+    if (this.useDistance) {
+      var d = workspace.newBlock("ez_selector_distance");
+      d.initSvg();
+      if (this.useDistanceRange) d.setFieldValue("TRUE", "RANGE");
+      conn.connect(d.previousConnection);
+      conn = d.nextConnection;
+    }
+    if (this.useName) {
+      var n = workspace.newBlock("ez_selector_name");
+      n.initSvg();
+      conn.connect(n.previousConnection);
+    }
+    return root;
+  },
+  compose: function (root) {
+    this.useDistance = this.useDistanceRange = this.useName = false;
+    var list = root.getDescendants(true);
+    for (var i = 1; i < list.length; i++) {
+      var o = list[i];
+      if (o.type === "ez_selector_distance") {
+        this.useDistance = true;
+        this.useDistanceRange = o.getFieldValue("RANGE") === "TRUE";
+      } else if (o.type === "ez_selector_name") {
+        this.useName = true;
+      }
+    }
+    this.updateShape();
+  },
+  updateShape: function () {
+    if (this.useDistance) {
+      if (!this.useDistanceRange) {
+        if (!this.getInput("distance")) {
+          if (this.getInput("distance_range")) this.removeInput("distance_range");
+          var in1 = this.appendDummyInput("distance");
+          in1.appendField("距离");
+          in1.appendField(new Blockly.FieldNumber(5, 0, null, 0), "distance");
+          in1.appendField("格");
+        }
+      } else {
+        if (!this.getInput("distance_range")) {
+          if (this.getInput("distance")) this.removeInput("distance");
+          var in2 = this.appendDummyInput("distance_range");
+          in2.appendField("距离");
+          in2.appendField(new Blockly.FieldNumber(5, 0, null, 0), "range_from");
+          in2.appendField("~");
+          in2.appendField(new Blockly.FieldNumber(10, 0, null, 0), "range_to");
+          in2.appendField("格");
+        }
+      }
+    } else {
+      if (this.getInput("distance")) this.removeInput("distance");
+      if (this.getInput("distance_range")) this.removeInput("distance_range");
+    }
+
+    if (this.useName) {
+      if (!this.getInput("name")) {
+        var in3 = this.appendDummyInput("name");
+        in3.appendField("名字");
+        in3.appendField(new Blockly.FieldTextInput("Player"), "name");
+      }
+    } else if (this.getInput("name")) this.removeInput("name");
+  }
+}, undefined, ["ez_selector_distance", "ez_selector_name"]);
+
+Blockly.Extensions.registerMutator("ez_tp_mutator", {
+  direction: "KEEP_ORIGINAL",
+  mutationToDom: function () {
+    var c = Blockly.utils.xml.createElement("mutation");
+    c.setAttribute("direction", this.DIRECTION_MODE.validate(this.direction));
+    return c;
+  },
+  domToMutation: function (xml) {
+    this.direction = this.DIRECTION_MODE.validate(xml.getAttribute("direction"));
+    this.updateShape();
+  },
+  saveExtraState: function () {
+    return { direction: this.DIRECTION_MODE.validate(this.direction) };
+  },
+  loadExtraState: function (s) {
+    this.direction = this.DIRECTION_MODE.validate(s.direction);
+    this.updateShape();
+  },
+  decompose: function (workspace) {
+    var root = workspace.newBlock("ez_tp_direction");
+    root.initSvg();
+    root.setFieldValue(this.direction, "DIRECTION");
+    return root;
+  },
+  compose: function (root) {
+    this.direction = root.getFieldValue("DIRECTION");
+    this.updateShape();
+  },
+  updateShape: function () {
+    if (this.direction === "KEEP_ORIGINAL") {
+      if (!this.getInput("origin")) {
+        this.removeDirInputs();
+        if (this.getInput("change")) this.removeInput("change");
+        var in1 = this.appendDummyInput("origin");
+        in1.appendField("移动");
+      }
+    } else {
+      if (!this.getInput("change")) {
+        this.removeDirInputs();
+        if (this.getInput("origin")) this.removeInput("origin");
+        var in2 = this.appendDummyInput("change");
+        in2.appendField("移动并");
+      }
+    }
+    if (this.direction === "DEFINE_FACING" && !this.getInput("facing")) {
+      this.removeDirInputs();
+      var in3 = this.appendDummyInput("facing");
+      in3.appendField("X:");
+      in3.appendField(new Blockly.FieldNumber(180, -180, 180, 0), "direction_x");
+      in3.appendField("Y:");
+      in3.appendField(new Blockly.FieldNumber(90, -90, 90, 0), "direction_y");
+      in3.appendField("朝向");
+    }
+    if (this.direction === "DEFINE_POS" && !this.getInput("pos")) {
+      this.removeDirInputs();
+      var inp = this.appendValueInput("pos");
+      inp.setCheck("String");
+      inp.setShadowDom(Blockly.Xml.textToDom('<xml><shadow type="ez_type_pos"></shadow></xml>').children[0]);
+      var lbl = this.appendDummyInput("label");
+      lbl.appendField("朝向坐标");
+    }
+    if (this.direction === "DEFINE_ENTITY" && !this.getInput("entity")) {
+      this.removeDirInputs();
+      var ine = this.appendValueInput("entity");
+      ine.setCheck("String");
+      ine.setShadowDom(Blockly.Xml.textToDom('<xml><shadow type="ez_type_selector_nomutator"></shadow></xml>').children[0]);
+      var lbl2 = this.appendDummyInput("label2");
+      lbl2.appendField("朝向实体");
+    }
+  },
+  removeDirInputs: function () {
+    var names = ["facing", "pos", "entity", "label", "label2"];
+    for (var i = 0; i < names.length; i++) {
+      if (this.getInput(names[i])) this.removeInput(names[i]);
+    }
+  },
+  DIRECTION_MODE: {
+    KEEP_ORIGINAL: "KEEP_ORIGINAL", DEFINE_FACING: "DEFINE_FACING",
+    DEFINE_POS: "DEFINE_POS", DEFINE_ENTITY: "DEFINE_ENTITY",
+    validate: function (s) {
+      var u = String(s || "").toUpperCase();
+      if (u === "KEEP_ORIGINAL" || u === "DEFINE_FACING" || u === "DEFINE_POS" || u === "DEFINE_ENTITY") return u;
+      return "KEEP_ORIGINAL";
+    }
+  }
+}, null, null);
 
 // ===== 生成器：Java =====
 var javaGenerator = new Blockly.Generator('Java');
@@ -3467,6 +3696,12 @@ function cbKey(block, name) {
   var raw = block.getFieldValue(name);
   if (raw === null || raw === undefined) raw = "";
   return '"' + String(raw).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+}
+
+/** 读取 mutator 动态添加的字段（字段不存在时返回空串，避免 getFieldValue 抛错）。 */
+function ezField(block, name) {
+  var f = block.getField(name);
+  return f ? f.getValue() : "";
 }
 
 javaGenerator.forBlock = {
@@ -4313,7 +4548,22 @@ javaGenerator.forBlock = {
     return [JSON.stringify(b.getFieldValue("UUID") || ""), JAVA_ORDER.ATOMIC];
   },
   "ez_type_selector": function (b) {
-    return [JSON.stringify(b.getFieldValue("SEL") || "@s"), JAVA_ORDER.ATOMIC];
+    var sel = String(b.getFieldValue("SEL") || "@s").replace("@", "");
+    var cmd = "@" + sel + "[";
+    var dist = ezField(b, "distance");
+    if (dist) cmd += "distance=" + dist + ",";
+    else {
+      var rf = ezField(b, "range_from");
+      if (rf) {
+        var rt = ezField(b, "range_to");
+        cmd += "distance=" + rf + ".." + rt + ",";
+      }
+    }
+    var nm = ezField(b, "name");
+    if (nm) cmd += "name=" + nm + ",";
+    if (cmd.length === 3) cmd = cmd.substring(0, 2);
+    else cmd = cmd.substring(0, cmd.length - 1) + "]";
+    return [JSON.stringify(cmd), JAVA_ORDER.ATOMIC];
   },
   "ez_type_selector_adv": function (b) {
     var sel = b.getFieldValue("SEL") || "s";
@@ -4355,7 +4605,19 @@ javaGenerator.forBlock = {
   "ez_world_tp_pos": function (b) {
     var f = javaGenerator.valueToCode(b, "FROM", JAVA_ORDER.NONE) || '"@s"';
     var t = javaGenerator.valueToCode(b, "TO", JAVA_ORDER.NONE) || '"0 4 0"';
-    return 'ctx.executeCommand("tp " + ' + f + ' + " " + ' + t + ');\n';
+    var dir = b.direction || "KEEP_ORIGINAL";
+    var extra = "";
+    if (dir === "DEFINE_FACING") {
+      var x = ezField(b, "direction_x"), y = ezField(b, "direction_y");
+      if (x || y) extra = " " + x + " " + y;
+    } else if (dir === "DEFINE_POS") {
+      var p = javaGenerator.valueToCode(b, "POS", JAVA_ORDER.NONE);
+      if (p) extra = " facing " + p;
+    } else if (dir === "DEFINE_ENTITY") {
+      var e = javaGenerator.valueToCode(b, "ENTITY", JAVA_ORDER.NONE);
+      if (e) extra = " facing entity " + e;
+    }
+    return 'ctx.executeCommand("tp " + ' + f + ' + " " + ' + t + ' + ' + JSON.stringify(extra) + ');\n';
   },
   "ez_world_tp_pos_facing": function (b) {
     var f = javaGenerator.valueToCode(b, "FROM", JAVA_ORDER.NONE) || '"@s"';
@@ -4376,6 +4638,19 @@ javaGenerator.forBlock = {
     var p = javaGenerator.valueToCode(b, "PLAYER", JAVA_ORDER.NONE) || '"@p"';
     return 'ctx.executeCommand("pardon " + ' + p + ');\n';
   },
+  "ez_event_onfunction": function (b) {
+    return "// /function " + (b.getFieldValue("NAME") || "test:test") + "\n";
+  },
+  "ez_type_selector_nomutator": function (b) {
+    return [JSON.stringify("@" + (b.getFieldValue("SEL") || "s")), JAVA_ORDER.ATOMIC];
+  },
+  "ez_type_player_mode": function (b) {
+    return "";
+  },
+  "ez_selector_root": function (b) { return ""; },
+  "ez_selector_distance": function (b) { return ""; },
+  "ez_selector_name": function (b) { return ""; },
+  "ez_tp_direction": function (b) { return ""; },
   "cb_cmd_raw": function (b) {
     var c = b.getFieldValue("CMD");
     return 'ctx.executeCommand("' + c.replace(/"/g, '\\"') + '");\n';
@@ -4785,7 +5060,9 @@ var ws = Blockly.inject("blockly", {
           "[Math] 数学": "cat.math", "[State] 状态/计时": "cat.state", "[Array1] 字符串数组": "cat.arr1",
           "[Array2] 二维数组(表格)": "cat.arr2", "[Player] 玩家": "cat.player", "[Func] 自定义过程": "cat.func",
           "[Lib] 导入库 (~100个)": "cat.lib", "[Chat] 控制台/聊天": "cat.chat", "[CMD] 命令积木": "cat.cmd",
-          "[Audio] 音频": "cat.audio", "[Win] 小窗口配置": "cat.win"
+          "[Audio] 音频": "cat.audio", "[Win] 小窗口配置": "cat.win",
+          "[EZ] 实体": "cat.ez_entity", "[EZ] 事件": "cat.ez_event", "[EZ] 服务器": "cat.ez_server",
+          "[EZ] 类型": "cat.ez_type", "[EZ] 世界": "cat.ez_world"
         };
         var key = map[node.name];
         if (key) node.name = I18N.t(key);
@@ -4806,30 +5083,27 @@ var ws = Blockly.inject("blockly", {
 // 空白画布右键统一走自绘菜单（积木本体的右键菜单不受影响）
 try { ws.showContextMenu = function () {}; } catch (e) {}
 
-// 命令面板：独立工作区，工具箱只保留命令/流程/变量/计算相关分类
+// 命令面板：独立工作区，工具箱只保留命令/流程相关分类（变量/字符串/逻辑积木代码画布已有，不重复）
 var cmdToolbox = (function (src) {
-  var keep = ["cat.exec", "cat.cmd", "cat.loop", "cat.var", "cat.str", "cat.logic",
-              "cat.math", "cat.state", "cat.player", "cat.func"].map(function (k) { return I18N.t(k); });
+  var keep = ["cat.exec", "cat.cmd", "cat.loop", "cat.math", "cat.state", "cat.player", "cat.func"]
+    .map(function (k) { return I18N.t(k); });
   var out = { kind: "categoryToolbox", contents: [] };
-  // 命令积木（EZCommand-blockly 映射）放在命令面板最前面
-  out.contents.push({
-    kind: "category", name: I18N.t("cat.ez"), colour: 45,
-    contents: [
-      { kind: "block", type: "ez_entity_effect" },
-      { kind: "block", type: "ez_world_weather" },
-      { kind: "block", type: "ez_world_tp_entity" },
-      { kind: "block", type: "ez_world_tp_pos" },
-      { kind: "block", type: "ez_world_tp_pos_facing" },
-      { kind: "block", type: "ez_server_ban" },
-      { kind: "block", type: "ez_server_pardon" },
-      { kind: "block", type: "ez_type_player" },
-      { kind: "block", type: "ez_type_uuid" },
-      { kind: "block", type: "ez_type_selector" },
-      { kind: "block", type: "ez_type_selector_adv" },
-      { kind: "block", type: "ez_type_pos" },
-      { kind: "block", type: "ez_type_text" },
-      { kind: "block", type: "ez_type_number" }
-    ]
+  // 命令积木：EZCommand-blockly 全量映射，按原项目类别分 5 类
+  var ezCats = [
+    { key: "cat.ez_entity", colour: 230, blocks: ["ez_entity_effect"] },
+    { key: "cat.ez_event", colour: 60, blocks: ["ez_event_onfunction"] },
+    { key: "cat.ez_server", colour: 345, blocks: ["ez_server_ban", "ez_server_pardon"] },
+    { key: "cat.ez_type", colour: 240, blocks: ["ez_type_player", "ez_type_uuid", "ez_type_selector",
+      "ez_type_selector_adv", "ez_type_selector_nomutator", "ez_type_pos", "ez_type_text",
+      "ez_type_number", "ez_type_player_mode"] },
+    { key: "cat.ez_world", colour: 230, blocks: ["ez_world_weather", "ez_world_tp_entity",
+      "ez_world_tp_pos", "ez_world_tp_pos_facing"] }
+  ];
+  ezCats.forEach(function (c) {
+    out.contents.push({
+      kind: "category", name: I18N.t(c.key), colour: c.colour,
+      contents: c.blocks.map(function (t) { return { kind: "block", type: t }; })
+    });
   });
   (src.contents || []).forEach(function (c) {
     if (c.kind === "category" && keep.indexOf(c.name) >= 0) {
