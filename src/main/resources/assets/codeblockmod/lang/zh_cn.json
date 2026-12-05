@@ -44,5 +44,8 @@
   "codeblockmod.rs.tool.mirror_v": "上下镜像",
   "codeblockmod.rs.tool.warp": "扭曲",
   "codeblockmod.rs.tool.lasso": "自由圈选",
-  "codeblockmod.rs.tool.redo": "重画"
+  "codeblockmod.rs.tool.redo": "重画",
+  "codeblockmod.screen.rename.run": "▶ 开始运行",
+  "codeblockmod.screen.rename.pause": "⏸ 暂停运行",
+  "codeblockmod.screen.rename.compile": "⚙ 远程编译"
 }

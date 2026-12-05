@@ -9,7 +9,6 @@
   "advancement.codeblockmod.trick.description": "그런가요?",
   "advancement.codeblockmod.awa.title": "만지지 마.",
   "advancement.codeblockmod.awa.description": "AWA 모드에서 미니 창 설정을 열려고 했습니다.",
-  "key.codeblockmod.run": "코드 블록 수동 실행",
   "codeblockmod.msg.id_wait": "§7[코드블록] 블록 ID가 아직 동기화되지 않았습니다. 잠시 후 다시 시도하세요.",
   "codeblockmod.msg.run_requested": "§a[코드블록] id=%s 수동 실행을 요청했습니다.",
   "codeblockmod.msg.manual_run": "[코드블록] ✦ id=%s 수동 실행됨, 실행자: %s",
@@ -37,7 +36,16 @@
   "codeblockmod.rs.hint_warp": "뒤틀기: 8개 핸들을 드래그하세요. '뒤틀기'를 눌러 돌아가기",
   "codeblockmod.rs.hint_lasso": "자유 올가미: 좌클릭을 유지하며 그리고, 놓으면 닫힙니다",
   "codeblockmod.rs.hint_lasso2": "내부 = 화면, 외부 = 투명. 확인 적용, 다시그리기 재시도",
-  "codeblockmod.rs.tool.ok": "확인", "codeblockmod.rs.tool.cancel": "취소", "codeblockmod.rs.tool.rot": "회전",
-  "codeblockmod.rs.tool.rot_deg": "회전 %s°", "codeblockmod.rs.tool.mirror_h": "좌우 반전", "codeblockmod.rs.tool.mirror_v": "상하 반전",
-  "codeblockmod.rs.tool.warp": "뒤틀기", "codeblockmod.rs.tool.lasso": "올가미", "codeblockmod.rs.tool.redo": "다시그리기"
+  "codeblockmod.rs.tool.ok": "확인",
+  "codeblockmod.rs.tool.cancel": "취소",
+  "codeblockmod.rs.tool.rot": "회전",
+  "codeblockmod.rs.tool.rot_deg": "회전 %s°",
+  "codeblockmod.rs.tool.mirror_h": "좌우 반전",
+  "codeblockmod.rs.tool.mirror_v": "상하 반전",
+  "codeblockmod.rs.tool.warp": "뒤틀기",
+  "codeblockmod.rs.tool.lasso": "올가미",
+  "codeblockmod.rs.tool.redo": "다시그리기",
+  "codeblockmod.screen.rename.run": "▶ 실행",
+  "codeblockmod.screen.rename.pause": "⏸ 일시정지",
+  "codeblockmod.screen.rename.compile": "⚙ 원격 컴파일"
 }

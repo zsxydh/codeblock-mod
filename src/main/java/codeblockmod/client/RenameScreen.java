@@ -62,9 +62,9 @@ public class RenameScreen extends Screen {
         int btnW = 80;
         int btnH = 20;
         int btnY = iy + inputH + 12;
-        addRenderableWidget(Button.builder(Component.literal("确认"), b -> confirm())
+        addRenderableWidget(Button.builder(Component.translatable("codeblockmod.rs.tool.ok"), b -> confirm())
                 .bounds(width / 2 - btnW - 6, btnY, btnW, btnH).build());
-        addRenderableWidget(Button.builder(Component.literal("取消"), b -> cancel())
+        addRenderableWidget(Button.builder(Component.translatable("codeblockmod.rs.tool.cancel"), b -> cancel())
                 .bounds(width / 2 + 6, btnY, btnW, btnH).build());
 
         // ── 暂停/继续按钮（单次有效，重进存档恢复）──
@@ -72,14 +72,14 @@ public class RenameScreen extends Screen {
         int pauseH = 20;
         int pauseY = btnY + btnH + 14;
         pauseButton = Button.builder(
-                Component.literal(paused ? "\u25B6 开始运行" : "\u23F8 暂停运行"),
+                Component.translatable(paused ? "codeblockmod.screen.rename.run" : "codeblockmod.screen.rename.pause"),
                 b -> togglePause()
         ).bounds((width - pauseW) / 2, pauseY, pauseW, pauseH).build();
         addRenderableWidget(pauseButton);
 
         // ── 远程编译：① 同步客户端代码到服务端 ② 用服务端 javac 编译 ──
         int compileY = pauseY + pauseH + 8;
-        addRenderableWidget(Button.builder(Component.literal("\u2699 远程编译"), b -> remoteCompile())
+        addRenderableWidget(Button.builder(Component.translatable("codeblockmod.screen.rename.compile"), b -> remoteCompile())
                 .bounds((width - pauseW) / 2, compileY, pauseW, pauseH).build());
 
         // 打开界面时对齐到当前结果序号，只接收"之后"的新结果

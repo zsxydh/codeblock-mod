@@ -9,7 +9,6 @@
   "advancement.codeblockmod.trick.description": "Vraiment ?",
   "advancement.codeblockmod.awa.title": "Ne me touche pas.",
   "advancement.codeblockmod.awa.description": "Tentative d'ouverture des paramètres de fenêtres en mode AWA.",
-  "key.codeblockmod.run": "Exécuter le bloc de code manuellement",
   "codeblockmod.msg.id_wait": "§7[Bloc de code] ID du bloc pas encore synchronisé, réessayez dans une seconde.",
   "codeblockmod.msg.run_requested": "§a[Bloc de code] Exécution manuelle demandée pour id=%s.",
   "codeblockmod.msg.manual_run": "[Bloc de code] ✦ Exécuté manuellement id=%s, par %s",
@@ -45,5 +44,8 @@
   "codeblockmod.rs.tool.mirror_v": "Miroir ↕",
   "codeblockmod.rs.tool.warp": "Déformer",
   "codeblockmod.rs.tool.lasso": "Lasso",
-  "codeblockmod.rs.tool.redo": "Redessiner"
+  "codeblockmod.rs.tool.redo": "Redessiner",
+  "codeblockmod.screen.rename.run": "▶ Lancer",
+  "codeblockmod.screen.rename.pause": "⏸ Pause",
+  "codeblockmod.screen.rename.compile": "⚙ Compiler à distance"
 }

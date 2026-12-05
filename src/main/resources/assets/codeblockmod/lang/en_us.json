@@ -44,5 +44,8 @@
   "codeblockmod.rs.tool.mirror_v": "Mirror ↕",
   "codeblockmod.rs.tool.warp": "Warp",
   "codeblockmod.rs.tool.lasso": "Lasso",
-  "codeblockmod.rs.tool.redo": "Redraw"
+  "codeblockmod.rs.tool.redo": "Redraw",
+  "codeblockmod.screen.rename.run": "▶ Start",
+  "codeblockmod.screen.rename.pause": "⏸ Pause",
+  "codeblockmod.screen.rename.compile": "⚙ Remote Compile"
 }

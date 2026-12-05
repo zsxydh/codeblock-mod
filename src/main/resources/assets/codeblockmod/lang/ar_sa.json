@@ -9,7 +9,6 @@
   "advancement.codeblockmod.trick.description": "حقًا؟",
   "advancement.codeblockmod.awa.title": "لا تلمسني.",
   "advancement.codeblockmod.awa.description": "محاولة فتح إعدادات النوافذ في وضع AWA.",
-  "key.codeblockmod.run": "تشغيل كتلة الشيفرة يدويًا",
   "codeblockmod.msg.id_wait": "§7[كتلة الشيفرة] لم تُزامن معرّف الكتلة بعد، حاول بعد ثانية.",
   "codeblockmod.msg.run_requested": "§a[كتلة الشيفرة] طُلب تشغيل يدوي id=%s.",
   "codeblockmod.msg.manual_run": "[كتلة الشيفرة] ✦ تشغيل يدوي id=%s بواسطة %s",
@@ -45,5 +44,8 @@
   "codeblockmod.rs.tool.mirror_v": "مرآة ↕",
   "codeblockmod.rs.tool.warp": "تحريف",
   "codeblockmod.rs.tool.lasso": "لاسو",
-  "codeblockmod.rs.tool.redo": "إعادة الرسم"
+  "codeblockmod.rs.tool.redo": "إعادة الرسم",
+  "codeblockmod.screen.rename.run": "▶ تشغيل",
+  "codeblockmod.screen.rename.pause": "⏸ إيقاف",
+  "codeblockmod.screen.rename.compile": "⚙ ترجمة عن بعد"
 }

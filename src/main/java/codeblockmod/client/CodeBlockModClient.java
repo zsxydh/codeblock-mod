@@ -227,7 +227,7 @@ public class CodeBlockModClient implements ClientModInitializer {
     public static void openInBrowser(CodeBlockEntity cbe, Player player) {
         String id = cbe.getBlockId();
         if (id == null || id.isEmpty()) {
-            player.sendSystemMessage(Component.literal("§7[代码方块] 方块 ID 尚未同步，请稍等一秒后再试。"));
+            player.sendSystemMessage(Component.translatable("codeblockmod.msg.id_wait"));
             return;
         }
         if (httpPort <= 0) {
@@ -251,7 +251,7 @@ public class CodeBlockModClient implements ClientModInitializer {
     public static void openInBrowserRename(CodeBlockEntity cbe, Player player) {
         String id = cbe.getBlockId();
         if (id == null || id.isEmpty()) {
-            player.sendSystemMessage(Component.literal("§7[代码方块] 方块 ID 尚未同步，请稍等一秒后再试。"));
+            player.sendSystemMessage(Component.translatable("codeblockmod.msg.id_wait"));
             return;
         }
         if (httpPort <= 0) {
@@ -433,7 +433,7 @@ public class CodeBlockModClient implements ClientModInitializer {
         }
         String id = cbe.getBlockId();
         if (id == null || id.isEmpty()) {
-            player.sendSystemMessage(Component.literal("§7[代码方块] 方块 ID 尚未同步，请稍等一秒后再试。"));
+            player.sendSystemMessage(Component.translatable("codeblockmod.msg.id_wait"));
             return;
         }
         var init = McefBridge.initialization;

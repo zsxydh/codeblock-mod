@@ -44,5 +44,8 @@
   "codeblockmod.rs.tool.mirror_v": "Зеркало ↕",
   "codeblockmod.rs.tool.warp": "Исказить",
   "codeblockmod.rs.tool.lasso": "Лассо",
-  "codeblockmod.rs.tool.redo": "Заново"
+  "codeblockmod.rs.tool.redo": "Заново",
+  "codeblockmod.screen.rename.run": "▶ Запуск",
+  "codeblockmod.screen.rename.pause": "⏸ Пауза",
+  "codeblockmod.screen.rename.compile": "⚙ Удалённая компиляция"
 }

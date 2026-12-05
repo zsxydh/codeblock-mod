@@ -5974,6 +5974,8 @@ document.getElementById("consoleClearAll").onclick = function () { clearConsoleA
   function apply(name) {
     root.setAttribute("data-theme", name);
     try { localStorage.setItem("cb-theme", name); } catch (e) {}
+    // V3.42：切主题时也保存当前亮/暗模式（防止换主题后模式丢失）
+    try { localStorage.setItem("cb-mode", root.getAttribute("data-mode") || "dark"); } catch (e2) {}
     for (var i = 0; i < buttons.length; i++) {
       buttons[i].setAttribute("aria-pressed", buttons[i].getAttribute("data-theme") === name ? "true" : "false");
     }
