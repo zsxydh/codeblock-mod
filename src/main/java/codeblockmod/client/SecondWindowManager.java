@@ -1123,14 +1123,7 @@ public class SecondWindowManager {
                 buf = ByteBuffer.allocateDirect(need).order(ByteOrder.nativeOrder());
                 frameBuf = buf;
             }
-            buf.clear();
-            for (int p : argb) {
-                buf.put((byte) ((p >>> 16) & 0xFF));
-                buf.put((byte) ((p >>> 8) & 0xFF));
-                buf.put((byte) (p & 0xFF));
-                buf.put((byte) ((p >>> 24) & 0xFF));
-            }
-            buf.flip();
+            fillRgbaFlipped(buf, argb, w, h);
             if (canvasTex == 0 || w != canvasTexW || h != canvasTexH) {
                 if (canvasTex != 0) GL11.glDeleteTextures(canvasTex);
                 canvasTex = GL11.glGenTextures();
@@ -1160,15 +1153,28 @@ public class SecondWindowManager {
                 buf = ByteBuffer.allocateDirect(need).order(ByteOrder.nativeOrder());
                 frameBuf = buf;
             }
+            fillRgbaFlipped(buf, argb, w, h);
+            uploadImageTexture(buf, w, h);
+        }
+
+        /** ARGB(int, 行 0=图片顶部) → RGBA 字节，并按行倒序写入。
+         *  共用四边形的 UV(0,0) 落在窗口底部，纹理第 0 行显示在最下方，
+         *  所以顶部优先的图片必须倒序上传（与 rebuildTextTexture 的 Y 翻转同一约定），否则画面上下颠倒。 */
+        private static void fillRgbaFlipped(ByteBuffer buf, int[] argb, int w, int h) {
+            if (buf == null || argb == null || w <= 0 || h <= 0) return;
+            if (argb.length < w * h) return;
             buf.clear();
-            for (int p : argb) {
-                buf.put((byte) ((p >>> 16) & 0xFF));
-                buf.put((byte) ((p >>> 8) & 0xFF));
-                buf.put((byte) (p & 0xFF));
-                buf.put((byte) ((p >>> 24) & 0xFF));
+            for (int y = h - 1; y >= 0; y--) {
+                int base = y * w;
+                for (int x = 0; x < w; x++) {
+                    int p = argb[base + x];
+                    buf.put((byte) ((p >>> 16) & 0xFF));
+                    buf.put((byte) ((p >>> 8) & 0xFF));
+                    buf.put((byte) (p & 0xFF));
+                    buf.put((byte) ((p >>> 24) & 0xFF));
+                }
             }
             buf.flip();
-            uploadImageTexture(buf, w, h);
         }
 
         /** V3.40：8 点扭曲网格绘制（Coons patch）。窗口内 3x3 基准点+偏移缩放 → 4 条二次贝塞尔边界曲线
@@ -1737,13 +1743,7 @@ public class SecondWindowManager {
                         int iw = img.getWidth(), ih = img.getHeight();
                         int[] argb = img.getRGB(0, 0, iw, ih, null, 0, iw);
                         ByteBuffer buf = java.nio.ByteBuffer.allocateDirect(argb.length * 4).order(ByteOrder.nativeOrder());
-                        for (int p : argb) {
-                            buf.put((byte) ((p >>> 16) & 0xFF));
-                            buf.put((byte) ((p >>> 8) & 0xFF));
-                            buf.put((byte) (p & 0xFF));
-                            buf.put((byte) ((p >>> 24) & 0xFF));
-                        }
-                        buf.flip();
+                        fillRgbaFlipped(buf, argb, iw, ih);
                         uploadImageTexture(buf, iw, ih);
                         mediaW = iw; mediaH = ih;
                         mediaResizePending = true;

@@ -180,6 +180,12 @@ public class CodeBlockMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        // V3.42：注入兜底路径（解耦 CodeBlockPaths 与 FabricLoader，为跨平台/跨版本核心模块铺路）
+        try {
+            CodeBlockPaths.setFallbackPath(
+                net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("codeblock"));
+        } catch (Throwable ignored) {
+        }
         CreativeModeTabEvents.modifyOutputEvent(tabKey("functional_blocks"))
                 .register(entries -> entries.prepend(CODE_BLOCK_ITEM));
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {

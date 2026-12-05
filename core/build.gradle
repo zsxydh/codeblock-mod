@@ -1,0 +1,17 @@
+// core 子项目：纯 Java 共享模块（零 MC/Fabric/LWJGL 依赖）
+// 被各版本/平台壳工程 include：26.2-fabric / 1.21.11-fabric / 26.2-neoforge 等
+plugins {
+    id 'java-library'
+}
+
+group = 'codeblockmod'
+version = '0.1.1'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = "UTF-8"
+}

@@ -74,6 +74,17 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
+// V3.42：核心共享模块源码目录（纯 Java，跨平台/跨版本）
+// core/ 下的 api/ 和 dsl/ 直接参与主工程编译，类自然进 mod jar
+// 后续多平台/多版本壳工程（1.21.11-fabric / 26.2-neoforge 等）可 include 此目录
+sourceSets {
+    main {
+        java {
+            srcDir 'core/src/main/java'
+        }
+    }
+}
+
 jar {
     from("LICENSE") {
         rename { "${it}_${project.archives_base_name}" }

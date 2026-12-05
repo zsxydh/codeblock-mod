@@ -1,7 +1,5 @@
 package codeblockmod.util;
 
-import net.fabricmc.loader.api.FabricLoader;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -15,16 +13,25 @@ import java.util.stream.Stream;
  * - res/icons  ：存放小窗口/任务栏分组图标（png/jpg 等），任务栏分组积木的相对路径从这里解析
  * - res/pictures：存放自定义图片（png/jpg 等，「显示图片」从这里取，窗口尺寸自动跟随图片分辨率）
  * - res/videos ：存放自定义视频（mp4/H.264，「播放视频」从这里取，JCodec 解码，窗口尺寸自动跟随视频分辨率）
+ *
+ * V3.42：解耦 FabricLoader——fallbackPath 由 mod 入口注入（各平台各自调 setFallbackPath），
+ * 本类不再直接依赖 FabricLoader，可随核心模块跨平台/跨版本共享。
  */
 public final class CodeBlockPaths {
     // 世界存档根目录（<saves>/<level>），由 CodeBlockMod 在世界加载时设置。
     private static volatile Path worldRoot = null;
-    // 兜底：世界尚未加载时（极早期）用 config 目录，避免 NPE
-    private static final Path FALLBACK = FabricLoader.getInstance().getConfigDir().resolve("codeblock");
+    // 兜底路径：由 mod 入口注入（Fabric = config/codeblock，NeoForge = config/codeblock）。
+    // 未注入时用工作目录 .codeblock（纯 Java 兜底，不依赖任何加载器 API）。
+    private static volatile Path fallbackPath = null;
     /** 是否运行在多人服务端（无世界存档时启用 config 目录） */
     private static volatile boolean multiplayerMode = false;
 
     private CodeBlockPaths() {
+    }
+
+    /** V3.42：由 mod 入口调用，注入兜底路径（替代直接调 FabricLoader.getConfigDir()）。 */
+    public static void setFallbackPath(Path path) {
+        fallbackPath = (path == null) ? Path.of(".codeblock") : path;
     }
 
     /** 世界加载时由服务端生命周期事件调用：设置存档根目录并建好 res/program、res/media（顺带迁移旧程序）。 */
@@ -97,9 +104,13 @@ public final class CodeBlockPaths {
         migrateOldPrograms();
     }
 
+    private static Path fallback() {
+        return fallbackPath != null ? fallbackPath : Path.of(".codeblock");
+    }
+
     private static Path root() {
-        if (multiplayerMode) return FALLBACK;
-        return worldRoot != null ? worldRoot : FALLBACK;
+        if (multiplayerMode) return fallback();
+        return worldRoot != null ? worldRoot : fallback();
     }
 
     /** 程序目录：<存档>/res/program（CB_<id>.java / .class / .codescript / .blocks） */
@@ -152,7 +163,7 @@ public final class CodeBlockPaths {
      * 同名的以新位置为准（不覆盖），不删除旧文件，安全幂等。
      */
     private static void migrateOldPrograms() {
-        Path old = FALLBACK.resolve("programs");
+        Path old = fallback().resolve("programs");
         if (!Files.isDirectory(old)) return;
         Path target = programsDir();
         try (Stream<Path> s = Files.list(old)) {
