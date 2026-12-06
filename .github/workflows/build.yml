@@ -66,6 +66,8 @@ jobs:
   build-1.21.11:
     runs-on: windows-latest
     needs: build-26.2
+    # 1.21.11 工程推送到仓库后自动启用（当前仓库只有 26.2 工程）
+    if: hashFiles('CodeBlockMod-1.21.11/**') != ''
     steps:
       - name: Checkout
         uses: actions/checkout@v4
