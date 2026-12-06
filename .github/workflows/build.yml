@@ -38,39 +38,3 @@ jobs:
           name: codeblock-mod-26.2
           path: build/libs/codeblock-mod-0.1.1.jar
           retention-days: 30
-
-  notify:
-    needs: build-26.2
-    if: always()
-    runs-on: windows-latest
-    steps:
-      - name: Success notification
-        if: needs.build-26.2.result == 'success'
-        shell: pwsh
-        run: |
-          Write-Host "::notice::Build succeeded (26.2)"
-          $body = @{ text = "CodeBlock Mod build succeeded (26.2)" } | ConvertTo-Json
-          if ($env:WEBHOOK_URL) {
-            Invoke-RestMethod -Uri $env:WEBHOOK_URL -Method Post -Body $body -ContentType 'application/json'
-          }
-
-      - name: Failure webhook
-        if: needs.build-26.2.result == 'failure'
-        shell: pwsh
-        run: |
-          $msg = "CodeBlock Mod build failed: 26.2"
-          Write-Host "::error::$msg"
-          $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          $body = @{
-            text = "$msg`nRepo: ${{ github.repository }}`nBranch: ${{ github.ref_name }}`nRun: $runUrl"
-          } | ConvertTo-Json -Depth 2
-          if ($env:WEBHOOK_URL) {
-            try {
-              Invoke-RestMethod -Uri $env:WEBHOOK_URL -Method Post -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8'
-              Write-Host "Webhook sent"
-            } catch {
-              Write-Host "::warning::Webhook failed: $($_.Exception.Message)"
-            }
-          }
-        env:
-          WEBHOOK_URL: ${{ secrets.CODEBLOCK_WEBHOOK_URL }}
