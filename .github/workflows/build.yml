@@ -18,3 +18,10 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: 'gradle'
+
+      - name: Build (26.2 / JDK 25)
+        run: .\gradlew.bat build --no-daemon --console=plain -x test
+        env:
+          ORG_GRADLE_PROJECT_minecraft_version: '26.2'
+          ORG_GRADLE_PROJECT_fabric_version: '0.156.0+26.2'
+          ORG_GRADLE_PROJECT_loader_version: '0.19.3'
