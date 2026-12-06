@@ -63,76 +63,74 @@ jobs:
           path: build/libs/codeblock-mod-0.1.1.jar
           retention-days: 30
 
-  build-1.21.11:
-    runs-on: windows-latest
-    needs: build-26.2
-    # 1.21.11 工程推送到仓库后自动启用（当前仓库只有 26.2 工程）
-    if: ${{ hashFiles('CodeBlockMod-1.21.11/**') != '' }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-          cache: 'gradle'
-
-      - name: Cache Gradle (Windows fallback)
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~\.gradle\caches
-            ~\.gradle\wrapper\dists
-          key: gradle-1211-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-1211-${{ runner.os }}-
-
-      - name: Build (1.21.11 / JDK 21)
-        run: .\gradlew.bat build --no-daemon --console=plain -x test
-        working-directory: CodeBlockMod-1.21.11
-        env:
-          ORG_GRADLE_PROJECT_minecraft_version: '1.21.11'
-          ORG_GRADLE_PROJECT_fabric_version: '0.140.2+1.21.11'
-          ORG_GRADLE_PROJECT_loader_version: '0.18.4'
-
-      - name: Verify jar
-        working-directory: CodeBlockMod-1.21.11
-        run: |
-          $jar = Get-Item 'build\libs\codeblock-mod-0.1.1.jar' -ErrorAction SilentlyContinue
-          if (-not $jar) { Write-Host "::error::jar not found"; exit 1 }
-          Write-Host "jar: $($jar.Length) bytes $($jar.LastWriteTime)"
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: codeblock-mod-1.21.11
-          path: CodeBlockMod-1.21.11/build/libs/codeblock-mod-0.1.1.jar
-          retention-days: 30
+  # build-1.21.11: 待 1.21.11 工程推送到仓库后取消注释启用
+  # build-1.21.11:
+  #   runs-on: windows-latest
+  #   needs: build-26.2
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v4
+  #
+  #     - name: Setup JDK 21
+  #       uses: actions/setup-java@v4
+  #       with:
+  #         distribution: 'temurin'
+  #         java-version: '21'
+  #       cache: 'gradle'
+  #
+  #     - name: Cache Gradle (Windows fallback)
+  #       uses: actions/cache@v4
+  #       with:
+  #         path: |
+  #           ~\.gradle\caches
+  #           ~\.gradle\wrapper\dists
+  #         key: gradle-1211-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+  #         restore-keys: |
+  #           gradle-1211-${{ runner.os }}-
+  #
+  #     - name: Build (1.21.11 / JDK 21)
+  #       run: .\gradlew.bat build --no-daemon --console=plain -x test
+  #       working-directory: CodeBlockMod-1.21.11
+  #       env:
+  #         ORG_GRADLE_PROJECT_minecraft_version: '1.21.11'
+  #         ORG_GRADLE_PROJECT_fabric_version: '0.140.2+1.21.11'
+  #         ORG_GRADLE_PROJECT_loader_version: '0.18.4'
+  #
+  #     - name: Verify jar
+  #       working-directory: CodeBlockMod-1.21.11
+  #       run: |
+  #         $jar = Get-Item 'build\libs\codeblock-mod-0.1.1.jar' -ErrorAction SilentlyContinue
+  #         if (-not $jar) { Write-Host "::error::jar not found"; exit 1 }
+  #         Write-Host "jar: $($jar.Length) bytes $($jar.LastWriteTime)"
+  #
+  #     - name: Upload artifact
+  #       uses: actions/upload-artifact@v4
+  #       with:
+  #         name: codeblock-mod-1.21.11
+  #         path: CodeBlockMod-1.21.11/build/libs/codeblock-mod-0.1.1.jar
+  #         retention-days: 30
 
   notify:
-    needs: [build-26.2, build-1.21.11]
+    needs: [build-26.2]
     if: always()
     runs-on: windows-latest
     steps:
       - name: Success notification
-        if: needs.build-26.2.result == 'success' && needs.build-1.21.11.result == 'success'
+        if: needs.build-26.2.result == 'success'
         shell: pwsh
         run: |
-          Write-Host "::notice::Build succeeded for both versions"
-          $body = @{ text = "✅ CodeBlock Mod build succeeded (26.2 + 1.21.11)" } | ConvertTo-Json
+          Write-Host "::notice::Build succeeded (26.2)"
+          $body = @{ text = "✅ CodeBlock Mod build succeeded (26.2)" } | ConvertTo-Json
           if ($env:WEBHOOK_URL) {
             Invoke-RestMethod -Uri $env:WEBHOOK_URL -Method Post -Body $body -ContentType 'application/json'
           }
 
       - name: Failure webhook
-        if: needs.build-26.2.result == 'failure' || needs.build-1.21.11.result == 'failure'
+        if: needs.build-26.2.result == 'failure'
         shell: pwsh
         run: |
           $failed = @()
           if (needs.build-26.2.result -eq 'failure') { $failed += "26.2" }
-          if (needs.build-1.21.11.result -eq 'failure') { $failed += "1.21.11" }
           $msg = "❌ CodeBlock Mod build failed: $($failed -join ', ')"
           Write-Host "::error::$msg"
 
