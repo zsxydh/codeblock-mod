@@ -2,7 +2,7 @@ name: CodeBlock Mod Build
 
 on:
   push:
-    branches: [master]
+    branches: [main, master]
   workflow_dispatch:
     inputs:
       version:
