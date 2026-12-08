@@ -78,7 +78,7 @@ public class CodeBlockMod implements ModInitializer {
     public static final ResourceKey<Item> REMOTE_TRANSFER_ITEM_KEY = ResourceKey.create(BuiltInRegistries.ITEM.key(), REMOTE_TRANSFER_ITEM_ID);
     public static final Item REMOTE_TRANSFER_ITEM = Registry.register(
             BuiltInRegistries.ITEM, REMOTE_TRANSFER_ITEM_ID,
-            new net.minecraft.world.level.block.ItemBlock(REMOTE_TRANSFER_BLOCK, new Item.Properties().setId(REMOTE_TRANSFER_ITEM_KEY)));
+            new net.minecraft.world.item.BlockItem(REMOTE_TRANSFER_BLOCK, new Item.Properties().setId(REMOTE_TRANSFER_ITEM_KEY)));
 
     public static final Identifier TRICK_ID = Identifier.fromNamespaceAndPath(MOD_ID, "trick");
     public static final ResourceKey<Item> TRICK_KEY = ResourceKey.create(BuiltInRegistries.ITEM.key(), TRICK_ID);
