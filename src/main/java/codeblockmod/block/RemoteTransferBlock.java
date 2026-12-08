@@ -20,10 +20,11 @@ public class RemoteTransferBlock extends Block {
 
     private static final Set<BlockPos> PLACED = ConcurrentHashMap.newKeySet();
 
-    public RemoteTransferBlock() {
+    public RemoteTransferBlock(net.minecraft.resources.ResourceKey<net.minecraft.world.level.block.Block> key) {
         super(Properties.of()
                 .strength(2.0f, 6.0f)
-                .isRedstoneConductor((state, level, pos) -> false));
+                .isRedstoneConductor((state, level, pos) -> false)
+                .setId(key));
     }
 
     @Override

@@ -73,7 +73,7 @@ public class CodeBlockMod implements ModInitializer {
     public static final ResourceKey<Block> REMOTE_TRANSFER_KEY = ResourceKey.create(BuiltInRegistries.BLOCK.key(), REMOTE_TRANSFER_ID);
     public static final Block REMOTE_TRANSFER_BLOCK = Registry.register(
             BuiltInRegistries.BLOCK, REMOTE_TRANSFER_ID,
-            new RemoteTransferBlock());
+            new RemoteTransferBlock(REMOTE_TRANSFER_KEY));
     public static final Identifier REMOTE_TRANSFER_ITEM_ID = Identifier.fromNamespaceAndPath(MOD_ID, "remote_transfer");
     public static final ResourceKey<Item> REMOTE_TRANSFER_ITEM_KEY = ResourceKey.create(BuiltInRegistries.ITEM.key(), REMOTE_TRANSFER_ITEM_ID);
     public static final Item REMOTE_TRANSFER_ITEM = Registry.register(
