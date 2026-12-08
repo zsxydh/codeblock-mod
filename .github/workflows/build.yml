@@ -50,33 +50,16 @@ jobs:
           name: codeblock-mod-26.2
           path: release/
 
-      - name: Create tag
-        id: tag
+      - name: Create tag + release via gh CLI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
         run: |
           $tag = "v0.1.1"
-          Write-Host "tag=$tag"
-          Write-Host "tag=$tag" >> $env:GITHUB_OUTPUT
-
-      - name: Create release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.tag.outputs.tag }}
-          name: CodeBlock Mod v0.1.1
-          body: |
-            ## CodeBlock Mod v0.1.1
-
-            - Minecraft 26.2 (Fabric, JDK 25)
-            - Multi-window split-screen
-            - Interactive region select (8-point warp + lasso)
-            - Taskbar grouping (AppUserModelID)
-            - AWA mode + prank
-            - 6-language support (zh/en/ru/ko/ar/fr)
-            - Picture & video display sources
-            - GPL v3 license
-          files: release/codeblock-mod-0.1.1.jar
-          generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          gh release create $tag release/codeblock-mod-0.1.1.jar `
+            --repo Zhangky123789/codeblock-mod `
+            --title "CodeBlock Mod v0.1.1" `
+            --notes "## CodeBlock Mod v0.1.1`n`n- Minecraft 26.2 (Fabric, JDK 25)`n- Multi-window split-screen`n- Interactive region select (8-point warp + lasso)`n- Taskbar grouping (AppUserModelID)`n- AWA mode + prank`n- 6-language support (zh/en/ru/ko/ar/fr)`n- Picture & video display sources`n- Remote Transfer Block (zero-latency redstone relay)`n- GPL v3 license"
 
   notify:
     needs: [build, release]
