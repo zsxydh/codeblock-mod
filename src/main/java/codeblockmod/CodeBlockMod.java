@@ -20,6 +20,7 @@ package codeblockmod;
 import codeblockmod.block.CodeBlock;
 import codeblockmod.block.CodeBlockEntity;
 import codeblockmod.block.PlayerUseTracker;
+import codeblockmod.block.RemoteTransferBlock;
 import codeblockmod.item.CodeBlockItem;
 import codeblockmod.loader.DataPackSync;
 import codeblockmod.loader.ProgramLoader;
@@ -67,6 +68,17 @@ public class CodeBlockMod implements ModInitializer {
             BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "code_block"),
             net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder
                     .create(CodeBlockEntity::new, CODE_BLOCK).build());
+
+    public static final Identifier REMOTE_TRANSFER_ID = Identifier.fromNamespaceAndPath(MOD_ID, "remote_transfer");
+    public static final ResourceKey<Block> REMOTE_TRANSFER_KEY = ResourceKey.create(BuiltInRegistries.BLOCK.key(), REMOTE_TRANSFER_ID);
+    public static final Block REMOTE_TRANSFER_BLOCK = Registry.register(
+            BuiltInRegistries.BLOCK, REMOTE_TRANSFER_ID,
+            new RemoteTransferBlock());
+    public static final Identifier REMOTE_TRANSFER_ITEM_ID = Identifier.fromNamespaceAndPath(MOD_ID, "remote_transfer");
+    public static final ResourceKey<Item> REMOTE_TRANSFER_ITEM_KEY = ResourceKey.create(BuiltInRegistries.ITEM.key(), REMOTE_TRANSFER_ITEM_ID);
+    public static final Item REMOTE_TRANSFER_ITEM = Registry.register(
+            BuiltInRegistries.ITEM, REMOTE_TRANSFER_ITEM_ID,
+            new Item(new Item.Properties().setId(REMOTE_TRANSFER_ITEM_KEY)));
 
     public static final Identifier TRICK_ID = Identifier.fromNamespaceAndPath(MOD_ID, "trick");
     public static final ResourceKey<Item> TRICK_KEY = ResourceKey.create(BuiltInRegistries.ITEM.key(), TRICK_ID);
@@ -204,7 +216,10 @@ public class CodeBlockMod implements ModInitializer {
         } catch (Throwable ignored) {
         }
         CreativeModeTabEvents.modifyOutputEvent(tabKey("functional_blocks"))
-                .register(entries -> entries.prepend(CODE_BLOCK_ITEM));
+                .register(entries -> {
+                    entries.prepend(REMOTE_TRANSFER_ITEM);
+                    entries.prepend(CODE_BLOCK_ITEM);
+                });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             // 单人模式：使用存档目录；多人模式（dedicated server）：使用 config/codeblock
             if (server.isDedicatedServer()) {
