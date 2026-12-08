@@ -47,5 +47,7 @@
   "codeblockmod.rs.tool.redo": "Redessiner",
   "codeblockmod.screen.rename.run": "▶ Lancer",
   "codeblockmod.screen.rename.pause": "⏸ Pause",
-  "codeblockmod.screen.rename.compile": "⚙ Compiler à distance"
+  "codeblockmod.screen.rename.compile": "⚙ Compiler à distance",
+  "block.codeblockmod.remote_transfer": "Bloc de transfert distant",
+  "item.codeblockmod.remote_transfer": "Bloc de transfert distant"
 }

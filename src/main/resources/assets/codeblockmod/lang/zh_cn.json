@@ -47,5 +47,7 @@
   "codeblockmod.rs.tool.redo": "重画",
   "codeblockmod.screen.rename.run": "▶ 开始运行",
   "codeblockmod.screen.rename.pause": "⏸ 暂停运行",
-  "codeblockmod.screen.rename.compile": "⚙ 远程编译"
+  "codeblockmod.screen.rename.compile": "⚙ 远程编译",
+  "block.codeblockmod.remote_transfer": "远程传输方块",
+  "item.codeblockmod.remote_transfer": "远程传输方块"
 }

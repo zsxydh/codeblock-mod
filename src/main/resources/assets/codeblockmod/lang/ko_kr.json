@@ -47,5 +47,7 @@
   "codeblockmod.rs.tool.redo": "다시그리기",
   "codeblockmod.screen.rename.run": "▶ 실행",
   "codeblockmod.screen.rename.pause": "⏸ 일시정지",
-  "codeblockmod.screen.rename.compile": "⚙ 원격 컴파일"
+  "codeblockmod.screen.rename.compile": "⚙ 원격 컴파일",
+  "block.codeblockmod.remote_transfer": "원격 전송 블록",
+  "item.codeblockmod.remote_transfer": "원격 전송 블록"
 }

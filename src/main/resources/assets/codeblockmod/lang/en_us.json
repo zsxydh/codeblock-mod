@@ -47,5 +47,7 @@
   "codeblockmod.rs.tool.redo": "Redraw",
   "codeblockmod.screen.rename.run": "▶ Start",
   "codeblockmod.screen.rename.pause": "⏸ Pause",
-  "codeblockmod.screen.rename.compile": "⚙ Remote Compile"
+  "codeblockmod.screen.rename.compile": "⚙ Remote Compile",
+  "block.codeblockmod.remote_transfer": "Remote Transfer Block",
+  "item.codeblockmod.remote_transfer": "Remote Transfer Block"
 }

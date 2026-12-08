@@ -47,5 +47,7 @@
   "codeblockmod.rs.tool.redo": "Заново",
   "codeblockmod.screen.rename.run": "▶ Запуск",
   "codeblockmod.screen.rename.pause": "⏸ Пауза",
-  "codeblockmod.screen.rename.compile": "⚙ Удалённая компиляция"
+  "codeblockmod.screen.rename.compile": "⚙ Удалённая компиляция",
+  "block.codeblockmod.remote_transfer": "Блок дистанционной передачи",
+  "item.codeblockmod.remote_transfer": "Блок дистанционной передачи"
 }
