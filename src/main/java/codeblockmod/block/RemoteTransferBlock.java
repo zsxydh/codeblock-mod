@@ -23,6 +23,7 @@ public class RemoteTransferBlock extends Block {
     public RemoteTransferBlock(net.minecraft.resources.ResourceKey<net.minecraft.world.level.block.Block> key) {
         super(Properties.of()
                 .strength(2.0f, 6.0f)
+                .sound(net.minecraft.world.level.block.SoundType.METAL)
                 .isRedstoneConductor((state, level, pos) -> false)
                 .setId(key));
     }
