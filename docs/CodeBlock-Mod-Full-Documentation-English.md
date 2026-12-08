@@ -164,7 +164,25 @@ CodeBlock Mod is an in-game visual programming mod for Minecraft 26.2 (Fabric, J
 
 ---
 
-## 8. Multi-Language System
+## 8. Remote Transfer Block
+
+Zero-latency zero-attenuation wireless redstone relay block. Any RBT receiving redstone signal → broadcasts to all other RBTs same tick, signal strength never attenuates (always 15), no 15-block wire limit.
+
+| Feature | Description |
+|---------|-------------|
+| Zero latency | Same game tick arrival |
+| Zero attenuation | Output always 15 |
+| Wireless relay | Any distance, no "wire limit" |
+| Non-conductive | isRedstoneConductor=false, relays only |
+| Mining FX | SoundType.METAL metal sound + particles |
+| Texture | CAN bus industrial style (cream + olive + sky blue) |
+| Obtain | Creative tab → functional blocks |
+
+**Usage**: Place two RBTs → A connects redstone → B immediately outputs full 15 signal.
+
+---
+
+## 9. Multi-Language System
 
 ### Editor (6 languages)
 
@@ -182,7 +200,7 @@ CodeBlock Mod is an in-game visual programming mod for Minecraft 26.2 (Fabric, J
 
 ---
 
-## 9. Picture & Video Sources
+## 10. Picture & Video Sources
 
 ### Picture
 
@@ -202,7 +220,7 @@ CodeBlock Mod is an in-game visual programming mod for Minecraft 26.2 (Fabric, J
 
 ---
 
-## 10. Block System
+## 11. Block System
 
 ### Block Categories (17)
 
@@ -235,7 +253,7 @@ CodeBlock Mod is an in-game visual programming mod for Minecraft 26.2 (Fabric, J
 
 ---
 
-## 11. API Reference
+## 12. API Reference
 
 ### Window Management (ctx.*)
 
@@ -278,9 +296,19 @@ CodeBlock Mod is an in-game visual programming mod for Minecraft 26.2 (Fabric, J
 
 ---
 
-## 12. Build / Deploy / Push
+## 13. Build / Deploy / Push
 
-### Build
+### Build Script (recommended)
+
+```powershell
+.\build.ps1              # build + deploy + push (default 180s timeout)
+.\build.ps1 -NoPush      # build + deploy only
+.\build.ps1 -Timeout 300 # custom timeout
+```
+
+- Auto-kill on timeout (incl. child processes), auto backup + deploy + git push
+
+### Manual Build
 
 ```powershell
 Set-Location 'D:\CodeBlockMod-26.2'
@@ -289,6 +317,10 @@ Set-Location 'D:\CodeBlockMod-26.2'
 
 - **Must use `--no-daemon`**: daemon inherits output pipe handle → command hangs (default 3h)
 - JDK25 `E:/jdk-25/jdk-25.0.1+8` + Gradle 9.5 `E:/gradle-9.5/gradle-9.5.0`
+
+### GitHub Actions CI/CD
+
+push to main/master auto-triggers (Windows runner): build → release (tag v0.1.1 + GitHub Release) → notify (webhook)
 
 ### Deploy
 
@@ -313,7 +345,7 @@ Copy-Item 'D:\CodeBlockMod-26.2\build\libs\codeblock-mod-0.1.1.jar' 'D:\mc\.mine
 
 ---
 
-## 13. Project Structure
+## 14. Project Structure
 
 ```
 D:\CodeBlockMod-26.2\
@@ -368,7 +400,7 @@ D:\CodeBlockMod-26.2\
 
 ---
 
-## 14. Known Pitfalls
+## 15. Known Pitfalls
 
 ### 14.1 GL / Window
 
@@ -407,7 +439,7 @@ D:\CodeBlockMod-26.2\
 
 ---
 
-## 15. Development Rules
+## 16. Development Rules
 
 1. **Write files only with Edit/Write tools** — PowerShell for commands only (build/git/deploy/read-only queries)
 2. **Build with `--no-daemon`** in foreground

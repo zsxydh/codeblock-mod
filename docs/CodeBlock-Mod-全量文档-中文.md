@@ -164,7 +164,25 @@ CodeBlock Mod 是 Minecraft 26.2（Fabric, Java 25）的游戏内积木编程模
 
 ---
 
-## 8. 多语言系统
+## 8. 远程传输方块（Remote Transfer Block）
+
+零延迟零衰减无线红石中继方块。任意 RBT 收到红石信号 → 同刻广播到所有其他 RBT，信号强度不衰减（全 15），不受 15 格线缆限制。
+
+| 特性 | 说明 |
+|------|------|
+| 零延迟 | 同一游戏刻内到达所有 RBT |
+| 零衰减 | 输出始终 15 |
+| 无线中继 | 任意距离直接传输，无"压线" |
+| 不导电 | isRedstoneConductor=false，只中继 |
+| 挖掘特效 | SoundType.METAL 金属音效+粒子 |
+| 贴图 | CAN 总线工业风（米白+橄榄绿+天蓝） |
+| 获取 | 创造模式 → 功能方块栏 |
+
+**用法**：放两个 RBT → A 接红石 → B 立刻输出全 15 信号。
+
+---
+
+## 9. 多语言系统
 
 ### 编辑器（6 语）
 
@@ -182,7 +200,7 @@ CodeBlock Mod 是 Minecraft 26.2（Fabric, Java 25）的游戏内积木编程模
 
 ---
 
-## 9. 图片与视频显示源
+## 10. 图片与视频显示源
 
 ### 图片（picture）
 
@@ -202,7 +220,7 @@ CodeBlock Mod 是 Minecraft 26.2（Fabric, Java 25）的游戏内积木编程模
 
 ---
 
-## 10. 积木系统
+## 11. 积木系统
 
 ### 积木分类（17 类）
 
@@ -235,7 +253,7 @@ CodeBlock Mod 是 Minecraft 26.2（Fabric, Java 25）的游戏内积木编程模
 
 ---
 
-## 11. API 参考
+## 12. API 参考
 
 ### 窗口管理（ctx.*）
 
@@ -278,9 +296,20 @@ CodeBlock Mod 是 Minecraft 26.2（Fabric, Java 25）的游戏内积木编程模
 
 ---
 
-## 12. 构建/部署/推送
+## 13. 构建/部署/推送
 
-### 构建
+### 构建脚本（推荐）
+
+```powershell
+.\build.ps1              # 构建+部署+推送（默认 180s 超时）
+.\build.ps1 -NoPush      # 只构建+部署
+.\build.ps1 -Timeout 300 # 自定义超时
+```
+
+- 超时自动杀进程（含子进程），不会卡死
+- 自动备份旧 jar + 部署新 jar + git push
+
+### 手动构建
 
 ```powershell
 Set-Location 'D:\CodeBlockMod-26.2'
@@ -289,6 +318,16 @@ Set-Location 'D:\CodeBlockMod-26.2'
 
 - **必须 `--no-daemon`**：daemon 常驻会继承输出管道句柄致命令挂死（默认 3h）
 - JDK25 `E:/jdk-25/jdk-25.0.1+8` + Gradle 9.5 `E:/gradle-9.5/gradle-9.5.0`
+
+### GitHub Actions CI/CD
+
+push 到 main/master 自动触发（Windows runner）：build → release（tag v0.1.1 + GitHub Release）→ notify（webhook）
+
+Release 发布后 gh-proxy 拉回：
+
+```powershell
+Invoke-WebRequest -Uri 'https://gh-proxy.com/https://github.com/Zhangky123789/codeblock-mod/releases/download/v0.1.1/codeblock-mod-0.1.1.jar' -OutFile 'mods\codeblock-mod-26.2-ci.jar'
+```
 
 ### 部署
 
@@ -313,7 +352,7 @@ Copy-Item 'D:\CodeBlockMod-26.2\build\libs\codeblock-mod-0.1.1.jar' 'D:\mc\.mine
 
 ---
 
-## 13. 工程结构
+## 14. 工程结构
 
 ```
 D:\CodeBlockMod-26.2\
@@ -366,7 +405,7 @@ D:\CodeBlockMod-26.2\
 
 ---
 
-## 14. 已知坑点
+## 15. 已知坑点
 
 ### 14.1 GL/窗口
 
@@ -405,7 +444,7 @@ D:\CodeBlockMod-26.2\
 
 ---
 
-## 15. 开发规矩
+## 16. 开发规矩
 
 1. **写文件只用 Edit/Write 工具**，PowerShell 只跑命令（构建/git/部署/只读查询）
 2. **构建用 `--no-daemon`** 前台直跑
