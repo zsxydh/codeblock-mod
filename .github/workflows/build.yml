@@ -43,6 +43,8 @@ jobs:
     needs: build
     if: needs.build.result == 'success'
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: Download build artifact
         uses: actions/download-artifact@v4
