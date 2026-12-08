@@ -39,26 +39,68 @@ jobs:
           path: build/libs/codeblock-mod-0.1.1.jar
           retention-days: 30
 
-  notify:
+  release:
     needs: build
+    if: needs.build.result == 'success'
+    runs-on: windows-latest
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: codeblock-mod-26.2
+          path: release/
+
+      - name: Create tag
+        id: tag
+        run: |
+          $tag = "v0.1.1"
+          Write-Host "tag=$tag"
+          Write-Host "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: CodeBlock Mod v0.1.1
+          body: |
+            ## CodeBlock Mod v0.1.1
+
+            - Minecraft 26.2 (Fabric, JDK 25)
+            - Multi-window split-screen
+            - Interactive region select (8-point warp + lasso)
+            - Taskbar grouping (AppUserModelID)
+            - AWA mode + prank
+            - 6-language support (zh/en/ru/ko/ar/fr)
+            - Picture & video display sources
+            - GPL v3 license
+          files: release/codeblock-mod-0.1.1.jar
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  notify:
+    needs: [build, release]
     if: always()
     runs-on: windows-latest
     steps:
       - name: Success notification
-        if: needs.build.result == 'success'
+        if: needs.build.result == 'success' && needs.release.result == 'success'
         shell: pwsh
         run: |
-          Write-Host "::notice::Build succeeded (26.2)"
-          $body = @{ text = "CodeBlock Mod build succeeded (26.2)" } | ConvertTo-Json
+          Write-Host "::notice::Build + Release succeeded"
+          $body = @{ text = "CodeBlock Mod build + release succeeded (v0.1.1)" } | ConvertTo-Json
           if ($env:WEBHOOK_URL) {
             Invoke-RestMethod -Uri $env:WEBHOOK_URL -Method Post -Body $body -ContentType 'application/json'
           }
 
       - name: Failure webhook
-        if: needs.build.result == 'failure'
+        if: needs.build.result == 'failure' || needs.release.result == 'failure'
         shell: pwsh
         run: |
-          $msg = "CodeBlock Mod build failed: 26.2"
+          $failed = @()
+          if (needs.build.result -eq 'failure') { $failed += "build" }
+          if (needs.release.result -eq 'failure') { $failed += "release" }
+          $msg = "CodeBlock Mod CI failed: $($failed -join ', ')"
           Write-Host "::error::$msg"
           $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           $body = @{
