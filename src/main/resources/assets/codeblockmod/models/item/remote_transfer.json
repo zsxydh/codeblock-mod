@@ -1,5 +1,8 @@
 {
-  "parent": "codeblockmod:block/remote_transfer",
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "codeblockmod:item/remote_transfer"
+  },
   "display": {
     "thirdperson_righthand": {
       "rotation": [0, 0, 0],
