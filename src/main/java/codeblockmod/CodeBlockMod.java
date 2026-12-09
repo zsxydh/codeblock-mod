@@ -21,6 +21,7 @@ import codeblockmod.block.CodeBlock;
 import codeblockmod.block.CodeBlockEntity;
 import codeblockmod.block.PlayerUseTracker;
 import codeblockmod.block.RemoteTransferBlock;
+import codeblockmod.block.RemoteTransferBlockEntity;
 import codeblockmod.item.CodeBlockItem;
 import codeblockmod.loader.DataPackSync;
 import codeblockmod.loader.ProgramLoader;
@@ -79,6 +80,10 @@ public class CodeBlockMod implements ModInitializer {
     public static final Item REMOTE_TRANSFER_ITEM = Registry.register(
             BuiltInRegistries.ITEM, REMOTE_TRANSFER_ITEM_ID,
             new net.minecraft.world.item.BlockItem(REMOTE_TRANSFER_BLOCK, new Item.Properties().setId(REMOTE_TRANSFER_ITEM_KEY)));
+    public static final BlockEntityType<RemoteTransferBlockEntity> REMOTE_TRANSFER_ENTITY = Registry.register(
+            BuiltInRegistries.BLOCK_ENTITY_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "remote_transfer"),
+            net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder
+                    .create(RemoteTransferBlockEntity::new, REMOTE_TRANSFER_BLOCK).build());
 
     public static final Identifier TRICK_ID = Identifier.fromNamespaceAndPath(MOD_ID, "trick");
     public static final ResourceKey<Item> TRICK_KEY = ResourceKey.create(BuiltInRegistries.ITEM.key(), TRICK_ID);

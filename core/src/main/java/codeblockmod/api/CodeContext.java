@@ -584,4 +584,30 @@ public interface CodeContext {
      * screenshot 实时抓屏并自动对齐窗口尺寸。作用于【内置单例第二窗口】，多人服/纯服务端执行时为 no-op。
      */
     void setSecondWindowPresetEnabled(boolean enabled);
+
+    // ===== V3.44 Remote Transfer Block API =====
+
+    /** Set this code block's remote transfer ID (for pairing with RemoteTransferBlock). */
+    void setRemoteId(String id);
+
+    /** Get this code block's remote transfer ID. */
+    String getRemoteId();
+
+    /** Set paired RemoteTransferBlock ID. Empty = unbind. */
+    void setRemotePair(String pairedId);
+
+    /** Get paired RemoteTransferBlock ID. */
+    String getRemotePair();
+
+    /** Set which face (0-5) this block sends remote signal to. -1 = auto. */
+    void setRemoteFace(int face);
+
+    /** Read remote redstone signal from paired RemoteTransferBlock. channel 0-5 = down/up/north/south/west/east. */
+    int getRemoteSignal(int channel);
+
+    /** Send redstone signal to paired RemoteTransferBlock via specified face. */
+    void setRemoteSignal(int channel, int value);
+
+    /** Unbind from paired RemoteTransferBlock. */
+    void unbindRemote();
 }

@@ -24,6 +24,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -1346,5 +1347,60 @@ public class EntityContext implements CodeContext {
     public void setSecondWindowPresetEnabled(boolean enabled) {
         checkInterrupted();
         codeblockmod.client.CodeBlockModClient.setSecondWindowPresetEnabled(enabled);
+    }
+
+    // ===== V3.44 Remote Transfer Block API =====
+
+    @Override
+    public void setRemoteId(String id) {
+        checkInterrupted();
+        entity.setRemoteId(id);
+    }
+
+    @Override
+    public String getRemoteId() {
+        checkInterrupted();
+        return entity.getRemoteId();
+    }
+
+    @Override
+    public void setRemotePair(String pairedId) {
+        checkInterrupted();
+        entity.setRemotePair(pairedId);
+    }
+
+    @Override
+    public String getRemotePair() {
+        checkInterrupted();
+        return entity.getRemotePair();
+    }
+
+    @Override
+    public void setRemoteFace(int face) {
+        checkInterrupted();
+        entity.setRemoteFace(face);
+    }
+
+    @Override
+    public int getRemoteSignal(int channel) {
+        checkInterrupted();
+        if (entity.getLevel() instanceof ServerLevel sl) {
+            return codeblockmod.block.RemoteTransferBlockEntity.getSignalForCodeBlock(entity.getRemotePair(), channel, sl);
+        }
+        return 0;
+    }
+
+    @Override
+    public void setRemoteSignal(int channel, int value) {
+        checkInterrupted();
+        if (entity.getLevel() instanceof ServerLevel sl) {
+            codeblockmod.block.RemoteTransferBlockEntity.sendToPaired(entity.getRemotePair(), channel, value, sl);
+        }
+    }
+
+    @Override
+    public void unbindRemote() {
+        checkInterrupted();
+        entity.setRemotePair("");
     }
 }

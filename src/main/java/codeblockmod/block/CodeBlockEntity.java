@@ -97,6 +97,10 @@ public class CodeBlockEntity extends BlockEntity {
     private String command = "";          // 要执行的命令（可省略前缀 /）
     private boolean autoExec = false;     // Always Active：无需红石也每 tick 触发（repeat 模式）
     private int cmdMode = 0;               // 0=impulse（脉冲，红石上升沿执行一次）/ 1=repeat（每 tick）
+    // V3.44 Remote transfer
+    private String remoteId = "";
+    private String remotePair = "";
+    private int remoteFace = -1;
     private boolean wasCmdPowered = false; // 上升沿检测：上一 tick 是否已供电
     private String lastOutput = "";        // 上次命令输出（仅记录，未在 UI 展示）
     private boolean trackOutput = true;    // 是否记录上次输出
@@ -213,6 +217,13 @@ public class CodeBlockEntity extends BlockEntity {
     public String getCommand() { return command == null ? "" : command; }
     public boolean isAutoExec() { return autoExec; }
     public int getCmdMode() { return cmdMode; }
+    // V3.44 Remote transfer
+    public String getRemoteId() { return remoteId; }
+    public void setRemoteId(String id) { this.remoteId = id; }
+    public String getRemotePair() { return remotePair; }
+    public void setRemotePair(String id) { this.remotePair = id; }
+    public int getRemoteFace() { return remoteFace; }
+    public void setRemoteFace(int face) { this.remoteFace = face; }
     public String getLastOutput() { return lastOutput == null ? "" : lastOutput; }
 
     /** 编辑器保存命令配置：命令文本 + 模式(0脉冲/1重复) + 是否始终激活。 */
@@ -753,6 +764,10 @@ public class CodeBlockEntity extends BlockEntity {
         view.putString("Command", command == null ? "" : command);
         view.putBoolean("AutoExec", autoExec);
         view.putInt("CmdMode", cmdMode);
+        // V3.44 Remote transfer
+        view.putString("RemoteId", remoteId == null ? "" : remoteId);
+        view.putString("RemotePair", remotePair == null ? "" : remotePair);
+        view.putInt("RemoteFace", remoteFace);
     }
 
     @Override
@@ -764,6 +779,10 @@ public class CodeBlockEntity extends BlockEntity {
         command = view.getStringOr("Command", "");
         autoExec = view.getBooleanOr("AutoExec", false);
         cmdMode = view.getIntOr("CmdMode", 0);
+        // V3.44 Remote transfer
+        remoteId = view.getStringOr("RemoteId", "");
+        remotePair = view.getStringOr("RemotePair", "");
+        remoteFace = view.getIntOr("RemoteFace", -1);
         // 暂停状态：从 update 包同步到客户端；磁盘存档不含此字段 → 重进默认 false
         paused = view.getBooleanOr("Paused", false);
     }
