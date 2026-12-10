@@ -1,6 +1,12 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "all": "codeblockmod:block/remote_transfer"
+    "particle": "codeblockmod:block/remote_transfer",
+    "down": "codeblockmod:block/remote_transfer",
+    "up": "codeblockmod:block/remote_transfer",
+    "north": "codeblockmod:block/remote_transfer",
+    "south": "codeblockmod:block/remote_transfer",
+    "west": "codeblockmod:block/remote_transfer",
+    "east": "codeblockmod:block/remote_transfer"
   }
 }
