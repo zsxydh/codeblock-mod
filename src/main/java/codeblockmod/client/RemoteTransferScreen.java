@@ -24,11 +24,13 @@ public class RemoteTransferScreen extends Screen {
     public RemoteTransferScreen(RemoteTransferBlockEntity be) {
         super(Component.translatable("codeblockmod.screen.remote_transfer"));
         this.be = be;
+        System.out.println("[CodeBlockMod] RemoteTransferScreen constructed, be=" + (be != null ? be.getBlockPos() : "null"));
     }
 
     @Override
     protected void init() {
         super.init();
+        System.out.println("[CodeBlockMod] RemoteTransferScreen init() called, width=" + this.width + " height=" + this.height);
         int cx = this.width / 2;
         int y = 30;
 
@@ -85,6 +87,7 @@ public class RemoteTransferScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        System.out.println("[CodeBlockMod] RemoteTransferScreen extractRenderState called");
         super.extractRenderState(gfx, mouseX, mouseY, partialTick);
         gfx.fill(0, 0, this.width, this.height, 0xFF1B1B1B);
         gfx.centeredText(this.font, "Remote Transfer Block", this.width / 2, 10, 0xFFFFFFFF);
