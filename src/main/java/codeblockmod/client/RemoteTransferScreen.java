@@ -24,7 +24,7 @@ public class RemoteTransferScreen extends Screen {
     public RemoteTransferScreen(RemoteTransferBlockEntity be) {
         super(Component.translatable("codeblockmod.screen.remote_transfer"));
         this.be = be;
-        System.out.println("[CodeBlockMod] RemoteTransferScreen constructed, be=" + (be != null ? be.getBlockPos() : "null"));
+        System.err.println("[CodeBlockMod] RTB screen constructed");
     }
 
     @Override

@@ -62,15 +62,15 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
     }
 
     private InteractionResult openPanel(Level level, BlockPos pos, Player player) {
-        System.out.println("[CodeBlockMod] RemoteTransferBlock right-click: isClientSide=" + level.isClientSide() + " pos=" + pos);
+        System.err.println("[CodeBlockMod] RTB right-click: client=" + level.isClientSide() + " pos=" + pos);
         if (level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);
-            System.out.println("[CodeBlockMod] RemoteTransferBlock BE: " + (be != null ? be.getClass().getSimpleName() : "null"));
+            System.err.println("[CodeBlockMod] RTB BE: " + (be != null ? be.getClass().getSimpleName() : "null"));
             if (be instanceof RemoteTransferBlockEntity rbe) {
-                System.out.println("[CodeBlockMod] Opening RemoteTransferScreen...");
+                System.err.println("[CodeBlockMod] Opening RTB screen...");
                 net.minecraft.client.Minecraft.getInstance().setScreenAndShow(
                     new codeblockmod.client.RemoteTransferScreen(rbe));
-                System.out.println("[CodeBlockMod] setScreenAndShow called.");
+                System.err.println("[CodeBlockMod] setScreenAndShow done.");
             }
             return InteractionResult.SUCCESS;
         }
