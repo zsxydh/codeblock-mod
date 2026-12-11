@@ -29,31 +29,31 @@ public class RemoteTransferScreen extends Screen {
         int px = (width - PANEL_W) / 2;
         int py = (height - PANEL_H) / 2;
 
-        // Own ID label + EditBox
-        this.addRenderableWidget(Button.builder(Component.literal("Own ID"), b -> {})
+        // Own ID
+        this.addRenderableWidget(Button.builder(Component.literal("本方块编号"), b -> {})
                 .bounds(px + 20, py + 30, PANEL_W - 40, 18).build());
         this.ownIdInput = new EditBox(this.font, px + 20, py + 50, PANEL_W - 40, 20, Component.literal(""));
         this.ownIdInput.setValue(be.getOwnId());
         this.addRenderableWidget(this.ownIdInput);
 
-        // Paired ID label + EditBox
-        this.addRenderableWidget(Button.builder(Component.literal("Paired ID"), b -> {})
+        // Paired ID
+        this.addRenderableWidget(Button.builder(Component.literal("配对方块编号"), b -> {})
                 .bounds(px + 20, py + 78, PANEL_W - 40, 18).build());
         this.pairedIdInput = new EditBox(this.font, px + 20, py + 98, PANEL_W - 40, 20, Component.literal(""));
         this.pairedIdInput.setValue(be.getPairedId());
         this.addRenderableWidget(this.pairedIdInput);
 
-        // Send Face label + EditBox
-        this.addRenderableWidget(Button.builder(Component.literal("Send Face (0-5)"), b -> {})
+        // Send Face
+        this.addRenderableWidget(Button.builder(Component.literal("发送面(0-5)"), b -> {})
                 .bounds(px + 20, py + 126, PANEL_W - 40, 18).build());
         this.sendFaceInput = new EditBox(this.font, px + 20, py + 146, PANEL_W - 40, 20, Component.literal(""));
         this.sendFaceInput.setValue(String.valueOf(be.getSendFace()));
         this.addRenderableWidget(this.sendFaceInput);
 
         // Save / Unbind buttons
-        this.addRenderableWidget(Button.builder(Component.literal("Save"), b -> save())
+        this.addRenderableWidget(Button.builder(Component.literal("保存"), b -> save())
                 .bounds(px + 20, py + PANEL_H - 20, 130, 16).build());
-        this.addRenderableWidget(Button.builder(Component.literal("Unbind"), b -> { be.setPairedId(""); })
+        this.addRenderableWidget(Button.builder(Component.literal("取消配对"), b -> { be.setPairedId(""); })
                 .bounds(px + 170, py + PANEL_H - 20, 110, 16).build());
     }
 
@@ -77,7 +77,7 @@ public class RemoteTransferScreen extends Screen {
         g.fill(px, py, px + PANEL_W, py + PANEL_H, 0xFF1c1c24);
 
         // 标题
-        g.centeredText(font, "\u00A7e\u00A7lRemote Transfer Block", width / 2, py + 8, 0xFFFFFFFF);
+        g.centeredText(font, "\u00A7e\u00A7l远程传输方块", width / 2, py + 8, 0xFFFFFFFF);
 
         // 让 Screen 渲染原生 widget（同 RenameScreen 最后调用）
         super.extractRenderState(g, mouseX, mouseY, partialTick);
