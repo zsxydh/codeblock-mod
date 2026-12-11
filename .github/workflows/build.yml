@@ -20,7 +20,7 @@ jobs:
           cache: 'gradle'
 
       - name: Build
-        run: .\gradlew.bat build --no-daemon --console=plain -x test
+        run: .\gradlew.bat clean build --no-daemon --console=plain -x test
         env:
           ORG_GRADLE_PROJECT_minecraft_version: '26.2'
           ORG_GRADLE_PROJECT_fabric_version: '0.156.0+26.2'
