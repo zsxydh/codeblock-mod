@@ -19,25 +19,19 @@ jobs:
           java-version: '25'
           cache: 'gradle'
 
-      - name: Build (26.2 / JDK 25)
+      - name: Build
         run: .\gradlew.bat build --no-daemon --console=plain -x test
         env:
           ORG_GRADLE_PROJECT_minecraft_version: '26.2'
           ORG_GRADLE_PROJECT_fabric_version: '0.156.0+26.2'
           ORG_GRADLE_PROJECT_loader_version: '0.19.3'
 
-      - name: Verify jar
-        run: |
-          $jar = Get-Item 'build\libs\codeblock-mod-0.1.1.jar' -ErrorAction SilentlyContinue
-          if (-not $jar) { Write-Host "::error::jar not found"; exit 1 }
-          Write-Host "jar: $($jar.Length) bytes $($jar.LastWriteTime)"
-
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: codeblock-mod-26.2
+          name: codeblock-mod
           path: build/libs/codeblock-mod-0.1.1.jar
-          retention-days: 30
+          retention-days: 7
 
   release:
     needs: build
@@ -46,69 +40,46 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download build artifact
+      - name: Download artifact
         uses: actions/download-artifact@v4
         with:
-          name: codeblock-mod-26.2
+          name: codeblock-mod
           path: release/
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.1
-          name: CodeBlock Mod v0.1.1
+          tag_name: "0.1.1"
+          name: "CodeBlock Mod 0.1.1"
           body: |
-            ## CodeBlock Mod v0.1.1
+            ## CodeBlock Mod 0.1.1
+
+            ### 中文
+
+            - Minecraft 26.2（Fabric, JDK 25）
+            - 多窗口分屏——独立 OS 窗口实时镜像游戏画面
+            - 交互式框选——8 点扭曲变形 + 自由套索镂空
+            - 任务栏分组——小窗口独立成应用图标，同组自动堆叠
+            - AWA 模式——主窗口黑屏只留输入，全部画面外置
+            - 6 语言支持（中/英/俄/韩/阿/法）
+            - 图片与视频显示源（JCodec 纯 Java mp4/H.264 解码）
+            - 远程传输方块——零延迟零衰减无线红石中继
+            - 多窗口编排——时间轴 JSON 驱动积木
+            - GPL v3 许可证
+
+            ### English
 
             - Minecraft 26.2 (Fabric, JDK 25)
-            - Multi-window split-screen
-            - Interactive region select (8-point warp + lasso)
-            - Taskbar grouping (AppUserModelID)
-            - AWA mode + prank
+            - Multi-window split-screen — independent OS windows real-time mirroring game
+            - Interactive region select — 8-point warp deformation + free lasso cutout
+            - Taskbar grouping — mini-windows become independent app icons, same-group auto-stack
+            - AWA mode — main window blacked out (input only), all visuals externalized
             - 6-language support (zh/en/ru/ko/ar/fr)
-            - Picture & video display sources
-            - Remote Transfer Block (zero-latency redstone relay)
+            - Picture & video display sources (JCodec pure-Java mp4/H.264 decode)
+            - Remote Transfer Block — zero-latency zero-attenuation wireless redstone relay
+            - Multi-window orchestration — timeline JSON driven by blocks
             - GPL v3 license
           files: release/codeblock-mod-0.1.1.jar
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  notify:
-    needs: [build, release]
-    if: always()
-    runs-on: windows-latest
-    steps:
-      - name: Success notification
-        if: needs.build.result == 'success' && needs.release.result == 'success'
-        shell: pwsh
-        run: |
-          Write-Host "::notice::Build + Release succeeded"
-          $body = @{ text = "CodeBlock Mod build + release succeeded (v0.1.1)" } | ConvertTo-Json
-          if ($env:WEBHOOK_URL) {
-            Invoke-RestMethod -Uri $env:WEBHOOK_URL -Method Post -Body $body -ContentType 'application/json'
-          }
-
-      - name: Failure webhook
-        if: needs.build.result == 'failure' || needs.release.result == 'failure'
-        shell: pwsh
-        run: |
-          $failed = @()
-          if (needs.build.result -eq 'failure') { $failed += "build" }
-          if (needs.release.result -eq 'failure') { $failed += "release" }
-          $msg = "CodeBlock Mod CI failed: $($failed -join ', ')"
-          Write-Host "::error::$msg"
-          $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          $body = @{
-            text = "$msg`nRepo: ${{ github.repository }}`nBranch: ${{ github.ref_name }}`nRun: $runUrl"
-          } | ConvertTo-Json -Depth 2
-          if ($env:WEBHOOK_URL) {
-            try {
-              Invoke-RestMethod -Uri $env:WEBHOOK_URL -Method Post -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8'
-              Write-Host "Webhook sent"
-            } catch {
-              Write-Host "::warning::Webhook failed: $($_.Exception.Message)"
-            }
-          }
-        env:
-          WEBHOOK_URL: ${{ secrets.CODEBLOCK_WEBHOOK_URL }}
