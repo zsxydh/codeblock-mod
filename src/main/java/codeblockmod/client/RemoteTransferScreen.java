@@ -74,13 +74,13 @@ public class RemoteTransferScreen extends Screen {
         g.centeredText(font, "\u00A7e\u00A7l远程传输方块", width / 2, py + 8, 0xFFFFFFFF);
 
         // 输入框标签
-        g.drawString(font, "\u00A77本方块编号（与配对方互传用）", px + 20, py + 26, 0xFFAAAAAA);
-        g.drawString(font, "\u00A77配对方块编号（两个都填才能互传）", px + 20, py + 56, 0xFFAAAAAA);
-        g.drawString(font, "\u00A77发送面（0=下 1=上 2=北 3=南 4=西 5=东）", px + 20, py + 86, 0xFFAAAAAA);
+        g.text(font, "\u00A77本方块编号（与配对方互传用）", px + 20, py + 26, 0xFFAAAAAA);
+        g.text(font, "\u00A77配对方块编号（两个都填才能互传）", px + 20, py + 56, 0xFFAAAAAA);
+        g.text(font, "\u00A77发送面（0=下 1=上 2=北 3=南 4=西 5=东）", px + 20, py + 86, 0xFFAAAAAA);
 
         // 底部说明
-        g.drawString(font, "\u00A77双方都填编号才能互传；不填无法互传", px + 20, py + 130, 0xFF888888);
-        g.drawString(font, "\u00A77方向不确定看方块贴图上的大数字", px + 20, py + 144, 0xFF888888);
+        g.text(font, "\u00A77双方都填编号才能互传；不填无法互传", px + 20, py + 130, 0xFF888888);
+        g.text(font, "\u00A77方向不确定看方块贴图上的大数字", px + 20, py + 144, 0xFF888888);
 
         super.extractRenderState(g, mouseX, mouseY, partialTick);
     }

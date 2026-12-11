@@ -61,10 +61,14 @@ public class RemoteTransferBlockEntity extends BlockEntity {
 
     /** Read neighbor signal on a specific face without calling getSignal (avoids recursion). */
     public int getSignalFromNeighbors(int channel) {
-        if (getLevel() == null) return 0;
-        Direction dir = Direction.values()[Math.max(0, Math.min(5, channel))];
-        return getLevel().hasNeighborSignal(getBlockPos(), dir) ? 15 : 0;
+        // Check if this block is powered by redstone (stored state, updated by neighborChanged)
+        return powered ? 15 : 0;
     }
+
+    private boolean powered = false;
+
+    public void setPowered(boolean p) { this.powered = p; }
+    public boolean isPowered() { return powered; }
 
     public void sendRemoteSignal(int channel, int value) {
         if (pairedId == null || pairedId.isEmpty()) return;
@@ -79,6 +83,7 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         tag.putString("ownId", ownId);
         tag.putString("pairedId", pairedId);
         tag.putInt("sendFace", sendFace);
+        tag.putBoolean("powered", powered);
     }
 
     @Override
@@ -87,6 +92,7 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         ownId = tag.getStringOr("ownId", "");
         pairedId = tag.getStringOr("pairedId", "");
         sendFace = tag.getIntOr("sendFace", -1);
+        powered = tag.getBooleanOr("powered", false);
         if (!ownId.isEmpty()) ID_REGISTRY.put(ownId, getBlockPos().immutable());
         if (!pairedId.isEmpty()) PAIR_MAP.put(pairedId, ownId);
     }

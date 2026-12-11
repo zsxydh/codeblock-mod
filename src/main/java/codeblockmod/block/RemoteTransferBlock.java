@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.redstone.Orientation;
+import net.minecraft.world.level.redstone.Orientation;
 import net.minecraft.world.phys.BlockHitResult;
 
 public class RemoteTransferBlock extends Block implements EntityBlock {
@@ -49,6 +50,21 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
     @Override
     protected int getDirectSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
         return getSignal(state, level, pos, direction);
+    }
+
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, Orientation orientation, boolean isMoving) {
+        super.neighborChanged(state, level, pos, neighborBlock, orientation, isMoving);
+        if (!level.isClientSide()) {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof RemoteTransferBlockEntity rbe) {
+                // Check if any neighbor is a redstone source (simple check: redstone wire or powered block)
+                boolean p = level.getSignal(pos, Direction.DOWN) > 0 || level.getSignal(pos, Direction.UP) > 0
+                        || level.getSignal(pos, Direction.NORTH) > 0 || level.getSignal(pos, Direction.SOUTH) > 0
+                        || level.getSignal(pos, Direction.WEST) > 0 || level.getSignal(pos, Direction.EAST) > 0;
+                rbe.setPowered(p);
+            }
+        }
     }
 
     @Override
