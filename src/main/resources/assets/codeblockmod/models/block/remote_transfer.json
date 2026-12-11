@@ -1,12 +1,12 @@
 {
   "parent": "minecraft:block/cube",
   "textures": {
-    "particle": "codeblockmod:block/remote_transfer",
-    "down": "codeblockmod:block/remote_transfer",
-    "up": "codeblockmod:block/remote_transfer",
-    "north": "codeblockmod:block/remote_transfer",
-    "south": "codeblockmod:block/remote_transfer",
-    "west": "codeblockmod:block/remote_transfer",
-    "east": "codeblockmod:block/remote_transfer"
+    "particle": "codeblockmod:block/remote_transfer_0",
+    "down": "codeblockmod:block/remote_transfer_0",
+    "up": "codeblockmod:block/remote_transfer_1",
+    "north": "codeblockmod:block/remote_transfer_2",
+    "south": "codeblockmod:block/remote_transfer_3",
+    "west": "codeblockmod:block/remote_transfer_4",
+    "east": "codeblockmod:block/remote_transfer_5"
   }
 }

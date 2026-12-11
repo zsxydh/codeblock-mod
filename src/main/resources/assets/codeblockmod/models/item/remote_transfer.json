@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "codeblockmod:item/remote_transfer"
+    "layer0": "codeblockmod:item/remote_transfer_0"
   }
 }
