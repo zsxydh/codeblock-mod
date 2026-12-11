@@ -40,7 +40,7 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
         if (level instanceof Level l) {
             BlockEntity be = l.getBlockEntity(pos);
             if (be instanceof RemoteTransferBlockEntity rbe) {
-                return rbe.getRemoteSignal(direction.ordinal());
+                return rbe.getSignalFromNeighbors(direction.ordinal());
             }
         }
         return 0;

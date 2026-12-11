@@ -51,8 +51,19 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         if (pairedId == null || pairedId.isEmpty()) return 0;
         BlockPos pairedPos = findPaired(pairedId);
         if (pairedPos == null || getLevel() == null) return 0;
+        // Read paired block's signal directly (no recursion via hasSignal)
+        var pairedBe = ((net.minecraft.world.level.Level) getLevel()).getBlockEntity(pairedPos);
+        if (pairedBe instanceof RemoteTransferBlockEntity rbe) {
+            return rbe.getSignalFromNeighbors(channel);
+        }
+        return 0;
+    }
+
+    /** Read neighbor signal on a specific face without calling getSignal (avoids recursion). */
+    public int getSignalFromNeighbors(int channel) {
+        if (getLevel() == null) return 0;
         Direction dir = Direction.values()[Math.max(0, Math.min(5, channel))];
-        return getLevel().hasSignal(pairedPos, dir) ? 15 : 0;
+        return getLevel().hasNeighborSignal(getBlockPos(), dir) ? 15 : 0;
     }
 
     public void sendRemoteSignal(int channel, int value) {
