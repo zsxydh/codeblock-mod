@@ -14,9 +14,7 @@ import java.util.List;
 public class RemoteTransferScreen extends Screen {
 
     private static final int PANEL_W = 340;
-    private static final int PANEL_H = 400;
     private static final int ROW_H = 26;
-    private static final int MAX_VISIBLE_ROWS = 8;
 
     private EditBox ownIdInput;
     private EditBox pairedIdInput;
@@ -26,6 +24,11 @@ public class RemoteTransferScreen extends Screen {
     private final List<Integer> portList = new ArrayList<>();
     private final List<EditBox> portInputs = new ArrayList<>();
     private int scrollOffset = 0;
+
+    /** 面板高度自适应：不超过屏幕。 */
+    private int panelH;
+    /** 列表可见行数（由剩余高度决定）。 */
+    private int visibleRows;
 
     public RemoteTransferScreen(RemoteTransferBlockEntity be) {
         super(Component.literal("远程传输方块"));
@@ -37,16 +40,25 @@ public class RemoteTransferScreen extends Screen {
         portList.clear();
         portList.addAll(be.getPorts());
         scrollOffset = 0;
+        // 布局：92 顶部区 + 列表区 + 添加(24) + 说明(24) + 保存(30) + 边距
+        panelH = Math.min(310, height - 10);
+        int listAvail = panelH - 92 - 92;
+        visibleRows = Math.max(2, listAvail / ROW_H);
         refresh();
     }
 
-    /** 全量重建控件（结构变化/打开时调用）。 */
+    private int panelX() { return (width - PANEL_W) / 2; }
+    private int panelY() { return (height - panelH) / 2; }
+    private int listTop() { return panelY() + 92; }
+    private int addBtnY() { return listTop() + visibleRows * ROW_H + 4; }
+
+    /** 全量重建控件（结构变化/滚动/打开时调用）。 */
     private void refresh() {
         clearWidgets();
         portInputs.clear();
 
-        int px = (width - PANEL_W) / 2;
-        int py = (height - PANEL_H) / 2;
+        int px = panelX();
+        int py = panelY();
 
         this.ownIdInput = new EditBox(this.font, px + 110, py + 30, PANEL_W - 130, 18, Component.literal(""));
         this.ownIdInput.setValue(be.getOwnId());
@@ -58,10 +70,11 @@ public class RemoteTransferScreen extends Screen {
         this.pairedIdInput.setHint(Component.literal("配对方块编号"));
         this.addRenderableWidget(this.pairedIdInput);
 
-        int visibleCount = Math.max(0, Math.min(portList.size() - scrollOffset, MAX_VISIBLE_ROWS));
-        for (int v = 0; v < visibleCount; v++) {
+        clampScroll();
+        int visCount = Math.min(portList.size() - scrollOffset, visibleRows);
+        for (int v = 0; v < visCount; v++) {
             int gi = scrollOffset + v;
-            int y = rowY(v);
+            int y = listTop() + v * ROW_H;
 
             EditBox box = new EditBox(this.font, px + 96, y + 3, 60, 18, Component.literal(""));
             Integer val = portList.get(gi);
@@ -79,15 +92,16 @@ public class RemoteTransferScreen extends Screen {
         }
 
         this.addRenderableWidget(Button.builder(Component.literal("+ 添加组"), b -> addGroup())
-                .bounds(px + 96, py + 92 + MAX_VISIBLE_ROWS * ROW_H + 4, 142, 20).build());
+                .bounds(px + 96, addBtnY(), 142, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("保存"), b -> save())
-                .bounds(px + 20, py + PANEL_H - 30, PANEL_W - 40, 22).build());
+                .bounds(px + 20, py + panelH - 30, PANEL_W - 40, 22).build());
     }
 
-    private int rowY(int visibleIndex) {
-        int py = (height - PANEL_H) / 2;
-        return py + 92 + visibleIndex * ROW_H;
+    private void clampScroll() {
+        int maxOffset = Math.max(0, portList.size() - visibleRows);
+        if (scrollOffset > maxOffset) scrollOffset = maxOffset;
+        if (scrollOffset < 0) scrollOffset = 0;
     }
 
     /** 结构变化前把输入框当前值写回 portList。 */
@@ -112,9 +126,8 @@ public class RemoteTransferScreen extends Screen {
     private void addGroup() {
         flushInputs();
         portList.add(-1);
-        if (portList.size() > MAX_VISIBLE_ROWS) {
-            scrollOffset = portList.size() - MAX_VISIBLE_ROWS;
-        }
+        // 新组滚到可见区
+        scrollOffset = Math.max(0, portList.size() - visibleRows);
         refresh();
     }
 
@@ -123,11 +136,7 @@ public class RemoteTransferScreen extends Screen {
         if (index >= 0 && index < portList.size()) {
             portList.remove(index);
         }
-        if (portList.size() <= MAX_VISIBLE_ROWS) {
-            scrollOffset = 0;
-        } else if (scrollOffset > portList.size() - 1) {
-            scrollOffset = portList.size() - 1;
-        }
+        clampScroll();
         refresh();
     }
 
@@ -139,6 +148,21 @@ public class RemoteTransferScreen extends Screen {
         Integer v = portList.remove(index);
         portList.add(target, v);
         refresh();
+    }
+
+    /** 滚轮滚动组列表。 */
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (verticalAmount != 0) {
+            int old = scrollOffset;
+            scrollOffset -= (int) Math.signum(verticalAmount);
+            clampScroll();
+            if (scrollOffset != old) {
+                refresh();
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     private void save() {
@@ -171,11 +195,11 @@ public class RemoteTransferScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         g.fill(0, 0, width, height, 0xC0101018);
 
-        int px = (width - PANEL_W) / 2;
-        int py = (height - PANEL_H) / 2;
+        int px = panelX();
+        int py = panelY();
 
-        g.fill(px - 2, py - 2, px + PANEL_W + 2, py + PANEL_H + 2, 0xFF2a2a33);
-        g.fill(px, py, px + PANEL_W, py + PANEL_H, 0xFF1c1c24);
+        g.fill(px - 2, py - 2, px + PANEL_W + 2, py + panelH + 2, 0xFF2a2a33);
+        g.fill(px, py, px + PANEL_W, py + panelH, 0xFF1c1c24);
 
         g.centeredText(font, "\u00A7e\u00A7l远程传输方块", width / 2, py + 8, 0xFFFFFFFF);
 
@@ -183,14 +207,36 @@ public class RemoteTransferScreen extends Screen {
         g.text(font, "\u00A77配对方块编号", px + 20, py + 58, 0xFFAAAAAA);
         g.text(font, "\u00A77端口组（0下 1上 2北 3南 4西 5东）", px + 20, py + 80, 0xFFAAAAAA);
 
-        int visibleCount = Math.max(0, Math.min(portList.size() - scrollOffset, MAX_VISIBLE_ROWS));
-        for (int v = 0; v < visibleCount; v++) {
-            int y = rowY(v);
+        // 列表区背景
+        int lt = listTop();
+        g.fill(px + 16, lt, px + PANEL_W - 16, lt + visibleRows * ROW_H, 0xFF16161c);
+
+        // 组号标签
+        int visCount = Math.min(portList.size() - scrollOffset, visibleRows);
+        for (int v = 0; v < visCount; v++) {
+            int y = lt + v * ROW_H;
             g.text(font, "\u00A77组 " + (scrollOffset + v + 1), px + 40, y + 9, 0xFFAAAAAA);
         }
 
-        g.text(font, "\u00A77同组号互相桥接：A 组1 口 ↔ B 组1 口；单边缺组不生效", px + 20, py + PANEL_H - 62, 0xFF888888);
-        g.text(font, "\u00A77空列表=全向模式；空端口=该组忽略", px + 20, py + PANEL_H - 48, 0xFF888888);
+        // 滚动条（有溢出时显示）
+        int maxOffset = Math.max(0, portList.size() - visibleRows);
+        if (maxOffset > 0) {
+            int trackX = px + PANEL_W - 14;
+            int trackTop = lt + 2;
+            int trackH = visibleRows * ROW_H - 4;
+            g.fill(trackX, trackTop, trackX + 4, trackTop + trackH, 0xFF3a3a44);
+            int thumbH = Math.max(12, trackH * visibleRows / portList.size());
+            int thumbY = trackTop + (trackH - thumbH) * scrollOffset / maxOffset;
+            g.fill(trackX, thumbY, trackX + 4, thumbY + thumbH, 0xFF8888aa);
+        }
+
+        // 滚动提示（溢出时）
+        if (maxOffset > 0) {
+            g.text(font, "\u00A78(" + (scrollOffset + 1) + "-" + Math.min(portList.size(), scrollOffset + visibleRows)
+                    + "/" + portList.size() + " 滚轮滚动)", px + 250, addBtnY() + 6, 0xFF777788);
+        }
+
+        g.text(font, "\u00A77同组号互相桥接；单边缺组不生效；空列表=全向", px + 20, py + panelH - 62, 0xFF888888);
 
         super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
