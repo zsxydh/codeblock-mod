@@ -12,6 +12,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,8 +23,20 @@ public class RemoteTransferBlockEntity extends BlockEntity {
 
     private String ownId = "";
     private String pairedId = "";
-    private int sendFace = -1;
-    private int recvFace = -1;
+
+    /**
+     * 多组端口配置。索引=组号，值=端口号(0下 1上 2北 3南 4西 5东)。
+     * 配对规则：A 与 B 的「同组号」端口互相桥接（A 第 i 组端口 ↔ B 第 i 组端口）。
+     * 有效组数 = min(A.ports.size, B.ports.size)——单边缺失的组不配对、不生效。
+     * 列表为空 = 全向模式（兼容旧行为：任意面输入 → 对方任意面输出）。
+     */
+    private final List<Integer> ports = new ArrayList<>();
+
+    /** 每组本地输入状态（组 i 的端口面检测到红石信号）。 */
+    private boolean[] localPowered = new boolean[0];
+
+    /** 旧字段兼容：曾用 sendFace 单值，迁移为第一组端口。 */
+    private int legacySendFace = -2; // -2 = 未读旧存档
 
     private static final Map<String, BlockPos> ID_REGISTRY = new ConcurrentHashMap<>();
     private static final Map<String, String> PAIR_MAP = new ConcurrentHashMap<>();
@@ -34,6 +48,10 @@ public class RemoteTransferBlockEntity extends BlockEntity {
     /** 待信号评估的方块（BE 加载进世界时入队，服务端 tick 出队评估——覆盖红石块早已存在的场景）。 */
     private static final java.util.Set<BlockPos> PENDING_EVAL = ConcurrentHashMap.newKeySet();
 
+    public RemoteTransferBlockEntity(BlockPos pos, BlockState state) {
+        super(codeblockmod.CodeBlockMod.REMOTE_TRANSFER_ENTITY, pos, state);
+    }
+
     @Override
     public void setLevel(net.minecraft.world.level.Level level) {
         super.setLevel(level);
@@ -43,10 +61,131 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         }
     }
 
+    public String getOwnId() { return ownId; }
+    public String getPairedId() { return pairedId; }
+
+    /** 兼容单端口场景：第一组端口（无组返回 -1=全向）。 */
+    public int getSendFace() {
+        migrateLegacy();
+        return ports.isEmpty() ? -1 : ports.get(0);
+    }
+
+    public List<Integer> getPorts() {
+        migrateLegacy();
+        return ports;
+    }
+
+    public void setPorts(List<Integer> list) {
+        ports.clear();
+        if (list != null) {
+            for (Integer v : list) {
+                if (v == null) continue;
+                int p = v;
+                if (p < -1 || p > 5) p = -1;
+                ports.add(p);
+            }
+        }
+        syncStateSize();
+    }
+
+    /** 旧存档迁移：sendFace >= 0 → [sendFace]；-1 → 空（全向）。 */
+    private void migrateLegacy() {
+        if (legacySendFace != -2) return;
+        // legacySendFace 由 loadAdditional 设置；构造时默认 -2 表示"尚未迁移"
+        // 首次 getPorts/getSendFace 触发迁移
+        if (legacySendFace >= 0 && ports.isEmpty()) {
+            ports.add(legacySendFace);
+        }
+        legacySendFace = -3; // 已迁移
+        syncStateSize();
+    }
+
+    private void syncStateSize() {
+        if (localPowered.length != ports.size()) {
+            boolean[] old = localPowered;
+            localPowered = new boolean[ports.size()];
+            for (int i = 0; i < Math.min(old.length, localPowered.length); i++) {
+                localPowered[i] = old[i];
+            }
+        }
+    }
+
+    public void setLocalPowered(int group, boolean p) {
+        syncStateSize();
+        if (group >= 0 && group < localPowered.length) localPowered[group] = p;
+    }
+
+    public boolean isLocalPowered(int group) {
+        syncStateSize();
+        return group >= 0 && group < localPowered.length && localPowered[group];
+    }
+
+    /** 全向模式（无端口组）：任意面有信号即本地通电。 */
+    public void setLocalPowered(boolean p) {
+        // 保留给全向模式的旧接口：设置所有组
+        syncStateSize();
+        for (int i = 0; i < localPowered.length; i++) localPowered[i] = p;
+    }
+
+    public boolean isLocalPowered() {
+        syncStateSize();
+        for (boolean b : localPowered) if (b) return true;
+        return false;
+    }
+
+    /** 查询指定端口面是否有本组输入（按输出面反查：自己第 i 组端口=该面 且 local[i]）。 */
+    public boolean isPortPowered(int face) {
+        migrateLegacy();
+        for (int i = 0; i < ports.size(); i++) {
+            if (ports.get(i) == face && isLocalPowered(i)) return true;
+        }
+        return false;
+    }
+
+    /** 端口列表序列化（网络/队列传输用）："0,1,2" 形式；空列表=""（全向）。 */
+    public static String serializePorts(List<Integer> list) {
+        if (list == null || list.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(list.get(i));
+        }
+        return sb.toString();
+    }
+
+    public static List<Integer> parsePorts(String s) {
+        List<Integer> out = new ArrayList<>();
+        if (s == null || s.isBlank()) return out;
+        for (String part : s.split(",")) {
+            try {
+                int v = Integer.parseInt(part.trim());
+                if (v >= -1 && v <= 5) out.add(v);
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    public void setOwnId(String id) {
+        if (ownId != null && !ownId.isEmpty()) ID_REGISTRY.remove(ownId, getBlockPos());
+        this.ownId = (id == null) ? "" : id.trim();
+        if (!this.ownId.isEmpty()) ID_REGISTRY.put(this.ownId, getBlockPos().immutable());
+    }
+
+    public void setPairedId(String id) {
+        this.pairedId = (id == null) ? "" : id.trim();
+        if (!this.pairedId.isEmpty()) PAIR_MAP.put(this.pairedId, this.ownId);
+    }
+
+    public static BlockPos findPaired(String pairedId) {
+        if (pairedId == null || pairedId.isEmpty()) return null;
+        return ID_REGISTRY.get(pairedId);
+    }
+
     /** 客户端 Screen 保存时调用：入队配置更新，服务端下一 tick 处理。 */
-    public static void queueUpdate(BlockPos pos, String ownId, String pairedId, int sendFace) {
+    public static void queueUpdate(BlockPos pos, String ownId, String pairedId, List<Integer> portList) {
         PENDING_POS.add(new int[]{pos.getX(), pos.getY(), pos.getZ()});
-        PENDING_DATA.add(new String[]{ownId, pairedId, String.valueOf(sendFace)});
+        PENDING_DATA.add(new String[]{ownId, pairedId, serializePorts(portList)});
     }
 
     /** 找到方块所在的服务端 level（先主世界，再匹配玩家所在维度）。 */
@@ -59,7 +198,7 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         return null;
     }
 
-    /** 对单个方块触发信号评估（含镜像到配对方块）。 */
+    /** 对单个方块触发信号评估（含传输到配对方块）。 */
     private static void evaluate(ServerLevel level, BlockPos pos) {
         if (level.getBlockState(pos).getBlock() instanceof RemoteTransferBlock rtb) {
             rtb.evaluateSignal(level, pos);
@@ -79,13 +218,13 @@ public class RemoteTransferBlockEntity extends BlockEntity {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof RemoteTransferBlockEntity rbe) {
                 System.err.println("[RTB] pending update applied pos=" + pos + " ownId=" + data[0]
-                        + " pairedId=" + data[1] + " face=" + data[2]);
+                        + " pairedId=" + data[1] + " ports=" + data[2]);
                 rbe.setOwnId(data[0]);
                 rbe.setPairedId(data[1]);
-                try { rbe.setSendFace(Integer.parseInt(data[2])); } catch (Exception e) { rbe.setSendFace(-1); }
+                rbe.setPorts(parsePorts(data[2]));
                 rbe.setChanged();
                 level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), Block.UPDATE_ALL);
-                // 配置就绪：立即评估自身信号（红石块可能早已在旁边）并镜像
+                // 配置就绪：立即评估自身信号并传输
                 evaluate(level, pos);
                 // 配对方块也评估一次（它可能也早就有电源在旁边）
                 BlockPos paired = findPaired(data[1]);
@@ -104,68 +243,15 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         }
     }
 
-    public RemoteTransferBlockEntity(BlockPos pos, BlockState state) {
-        super(codeblockmod.CodeBlockMod.REMOTE_TRANSFER_ENTITY, pos, state);
-    }
-
-    public String getOwnId() { return ownId; }
-    public String getPairedId() { return pairedId; }
-    public int getSendFace() { return sendFace; }
-
-    public void setOwnId(String id) {
-        if (ownId != null && !ownId.isEmpty()) ID_REGISTRY.remove(ownId, getBlockPos());
-        this.ownId = (id == null) ? "" : id.trim();
-        if (!this.ownId.isEmpty()) ID_REGISTRY.put(this.ownId, getBlockPos().immutable());
-    }
-
-    public void setPairedId(String id) {
-        this.pairedId = (id == null) ? "" : id.trim();
-        if (!this.pairedId.isEmpty()) PAIR_MAP.put(this.pairedId, this.ownId);
-    }
-
-    public void setSendFace(int face) { this.sendFace = face; }
-
-    public static BlockPos findPaired(String pairedId) {
-        if (pairedId == null || pairedId.isEmpty()) return null;
-        return ID_REGISTRY.get(pairedId);
-    }
-
     public int getRemoteSignal(int channel) {
         if (pairedId == null || pairedId.isEmpty()) return 0;
         BlockPos pairedPos = findPaired(pairedId);
         if (pairedPos == null || getLevel() == null) return 0;
-        // Read paired block's signal directly (no recursion via hasSignal)
         var pairedBe = ((net.minecraft.world.level.Level) getLevel()).getBlockEntity(pairedPos);
         if (pairedBe instanceof RemoteTransferBlockEntity rbe) {
-            return rbe.getSignalFromNeighbors(channel);
+            return rbe.isLocalPowered() ? 15 : 0;
         }
         return 0;
-    }
-
-    /** Read own local input signal (for API getRemoteSignal on the paired side). */
-    public int getSignalFromNeighbors(int channel) {
-        return localPowered ? 15 : 0;
-    }
-
-    /** 语义拆分：localPowered = 自己邻居的供电（输入）；remotePowered = 配对方块传来的信号（输出源）。
-     * 之前单字段 powered 混两种语义，双向镜像时互相覆盖导致信号丢失。 */
-    private boolean localPowered = false;
-    private boolean remotePowered = false;
-
-    public void setLocalPowered(boolean p) { this.localPowered = p; }
-    public boolean isLocalPowered() { return localPowered; }
-    public void setRemotePowered(boolean p) { this.remotePowered = p; }
-    public boolean isRemotePowered() { return remotePowered; }
-
-    public void sendRemoteSignal(int channel, int value) {
-        if (pairedId == null || pairedId.isEmpty()) return;
-        BlockPos pairedPos = findPaired(pairedId);
-        if (pairedPos == null || getLevel() == null) return;
-        BlockEntity pairedBe = getLevel().getBlockEntity(pairedPos);
-        if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
-            pairedRbe.setRemotePowered(value > 0);
-        }
-        getLevel().updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
     }
 
     @Override
@@ -173,9 +259,8 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         super.saveAdditional(tag);
         tag.putString("ownId", ownId);
         tag.putString("pairedId", pairedId);
-        tag.putInt("sendFace", sendFace);
-        tag.putBoolean("localPowered", localPowered);
-        tag.putBoolean("remotePowered", remotePowered);
+        tag.putString("ports", serializePorts(ports));
+        tag.putBoolean("allLocalPowered", isLocalPowered());
     }
 
     @Override
@@ -183,9 +268,20 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         super.loadAdditional(tag);
         ownId = tag.getStringOr("ownId", "");
         pairedId = tag.getStringOr("pairedId", "");
-        sendFace = tag.getIntOr("sendFace", -1);
-        localPowered = tag.getBooleanOr("localPowered", false);
-        remotePowered = tag.getBooleanOr("remotePowered", false);
+        String portsStr = tag.getStringOr("ports", null);
+        if (portsStr != null) {
+            ports.clear();
+            ports.addAll(parsePorts(portsStr));
+        } else {
+            // 旧存档：sendFace 单值迁移
+            ports.clear();
+            int legacy = tag.getIntOr("sendFace", -1);
+            if (legacy >= 0) ports.add(legacy);
+        }
+        syncStateSize();
+        if (tag.getBooleanOr("allLocalPowered", false)) {
+            for (int i = 0; i < localPowered.length; i++) localPowered[i] = true;
+        }
         if (!ownId.isEmpty()) ID_REGISTRY.put(ownId, getBlockPos().immutable());
         if (!pairedId.isEmpty()) PAIR_MAP.put(pairedId, ownId);
     }
@@ -201,9 +297,7 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         CompoundTag tag = saveCustomOnly(registries);
         tag.putString("ownId", ownId);
         tag.putString("pairedId", pairedId);
-        tag.putInt("sendFace", sendFace);
-        tag.putBoolean("localPowered", localPowered);
-        tag.putBoolean("remotePowered", remotePowered);
+        tag.putString("ports", serializePorts(ports));
         return tag;
     }
 
@@ -217,18 +311,20 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         if (pairedPos == null) return 0;
         BlockEntity be = level.getBlockEntity(pairedPos);
         if (be instanceof RemoteTransferBlockEntity rbe) {
-            return rbe.getRemoteSignal(channel);
+            return rbe.isLocalPowered() ? 15 : 0;
         }
         return 0;
     }
 
+    /** 代码 API：向配对方块发送信号（设置对方所有组为接收态——供代码方块输出）。 */
     public static void sendToPaired(String pairedId, int channel, int value, ServerLevel level) {
+        // 代码 API 暂用全向语义：让对方以"任意端口输出"
         if (pairedId == null || pairedId.isEmpty() || level == null) return;
         BlockPos pairedPos = findPaired(pairedId);
         if (pairedPos == null) return;
         BlockEntity pairedBe = level.getBlockEntity(pairedPos);
         if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
-            pairedRbe.setRemotePowered(value > 0);
+            pairedRbe.setLocalPowered(value > 0);
         }
         level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
     }

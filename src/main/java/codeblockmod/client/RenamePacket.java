@@ -113,8 +113,8 @@ public class RenamePacket {
         ClientPlayNetworking.send(new ManualRunPayload(blockId));
     }
 
-    /** C2S：远程传输方块配置保存（编号/配对方块编号/发送面/方块位置）。 */
-    public record RemoteTransferConfigPayload(int x, int y, int z, String ownId, String pairedId, int sendFace) implements CustomPacketPayload {
+    /** C2S：远程传输方块配置保存（编号/配对方块编号/端口组序列化/方块位置）。 */
+    public record RemoteTransferConfigPayload(int x, int y, int z, String ownId, String pairedId, String ports) implements CustomPacketPayload {
         public static final Type<RemoteTransferConfigPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("codeblockmod", "rtb_config"));
         public static final StreamCodec<FriendlyByteBuf, RemoteTransferConfigPayload> CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, RemoteTransferConfigPayload::x,
@@ -122,13 +122,13 @@ public class RenamePacket {
                 ByteBufCodecs.VAR_INT, RemoteTransferConfigPayload::z,
                 ByteBufCodecs.STRING_UTF8, RemoteTransferConfigPayload::ownId,
                 ByteBufCodecs.STRING_UTF8, RemoteTransferConfigPayload::pairedId,
-                ByteBufCodecs.VAR_INT, RemoteTransferConfigPayload::sendFace,
+                ByteBufCodecs.STRING_UTF8, RemoteTransferConfigPayload::ports,
                 RemoteTransferConfigPayload::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public static void sendRemoteTransferConfig(int x, int y, int z, String ownId, String pairedId, int sendFace) {
-        ClientPlayNetworking.send(new RemoteTransferConfigPayload(x, y, z, ownId, pairedId, sendFace));
+    public static void sendRemoteTransferConfig(int x, int y, int z, String ownId, String pairedId, String ports) {
+        ClientPlayNetworking.send(new RemoteTransferConfigPayload(x, y, z, ownId, pairedId, ports));
     }
 
     public static void registerServerHandlers() {
@@ -156,7 +156,7 @@ public class RenamePacket {
                 (payload, context) -> {
                     var player = context.player();
                     if (player.level() instanceof net.minecraft.server.level.ServerLevel sl) {
-                        CodeBlockMod.handleRemoteTransferConfig(payload.x(), payload.y(), payload.z(), payload.ownId(), payload.pairedId(), payload.sendFace(), sl);
+                        CodeBlockMod.handleRemoteTransferConfig(payload.x(), payload.y(), payload.z(), payload.ownId(), payload.pairedId(), payload.ports(), sl);
                     }
                 });
     }

@@ -15,6 +15,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.redstone.Orientation;
 import net.minecraft.world.phys.BlockHitResult;
 
+import java.util.List;
+
 public class RemoteTransferBlock extends Block implements EntityBlock {
 
     public RemoteTransferBlock(net.minecraft.resources.ResourceKey<net.minecraft.world.level.block.Block> key) {
@@ -37,27 +39,51 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
 
     private static long lastSigLog = 0;
 
+    /**
+     * 输出逻辑：红石组件（粉/活塞）查询本方块时调用。
+     * 多组配对：本方块第 i 组端口 == 查询面 且 配对方块第 i 组有输入 → 输出 15。
+     * 单边缺失的组不配对（有效组数 = min(双方组数)）。
+     * 全向模式（任一方无组配置）：对方任意输入 → 本方块全向输出。
+     */
     @Override
     protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
         if (level instanceof Level l) {
             BlockEntity be = l.getBlockEntity(pos);
             if (be instanceof RemoteTransferBlockEntity rbe) {
-                int sendFace = rbe.getSendFace();
-                // sendFace >= 0 时只从指定面输出信号；-1 时全面输出
+                String pairedId = rbe.getPairedId();
+                if (pairedId == null || pairedId.isEmpty()) return 0;
+                BlockPos pairedPos = RemoteTransferBlockEntity.findPaired(pairedId);
+                if (pairedPos == null) return 0;
+                BlockEntity pairedBe = l.getBlockEntity(pairedPos);
+                if (!(pairedBe instanceof RemoteTransferBlockEntity pairedRbe)) return 0;
+
+                List<Integer> myPorts = rbe.getPorts();
+                List<Integer> pairPorts = pairedRbe.getPorts();
+                int queryFace = direction.getOpposite().ordinal();
                 int result;
-                if (sendFace >= 0 && direction.getOpposite().ordinal() != sendFace) {
-                    result = 0;
+
+                if (myPorts.isEmpty() || pairPorts.isEmpty()) {
+                    // 全向模式：对方有任意输入 → 全向输出
+                    result = pairedRbe.isLocalPowered() ? 15 : 0;
                 } else {
-                    // 输出 = 配对方块传来的信号（remotePowered），不是自己的本地输入
-                    result = rbe.isRemotePowered() ? 15 : 0;
+                    // 端口模式：同组号配对，本方块组端口 == 查询面 且 对方该组有输入
+                    result = 0;
+                    int n = Math.min(myPorts.size(), pairPorts.size());
+                    for (int i = 0; i < n; i++) {
+                        if (myPorts.get(i) != null && myPorts.get(i) == queryFace
+                                && pairedRbe.isLocalPowered(i)) {
+                            result = 15;
+                            break;
+                        }
+                    }
                 }
-                // 调试日志：节流 300ms，红石粉查询频繁避免刷屏
+
                 long now = System.currentTimeMillis();
                 if (now - lastSigLog > 300) {
                     lastSigLog = now;
                     System.err.println("[RTB] getSignal pos=" + pos + " dir=" + direction
-                            + " sendFace=" + sendFace + " remote=" + rbe.isRemotePowered()
-                            + " ownId=" + rbe.getOwnId() + " -> returns " + result);
+                            + " queryFace=" + queryFace + " myPorts=" + myPorts
+                            + " result=" + result);
                 }
                 return result;
             }
@@ -79,10 +105,9 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
     }
 
     /**
-     * 评估本方块端口面的红石输入并传输到配对方块。
-     * 端口模型：每个方块只有一个端口（面板第三空），该面既输入也输出。
-     * A 的 port 面 ↔ B 的 port 面 双向桥接：信号进 A 的口 → B 的口输出；反之亦然。
-     * 端口未设（-1）= 全向模式（兼容旧行为：任意面输入+任意面输出）。
+     * 评估本方块各组端口的红石输入，并通知配对方块的红石网络重查输出。
+     * 多组模型：组 i 的端口面检测到信号 → local[i]=true → 对方第 i 组端口输出（getSignal 实时读取）。
+     * 全向模式（无组配置）：任意面输入 → 对方全向输出。
      * 三个触发场景：①邻居变化 ②方块加载进世界 ③配置保存后。
      */
     public void evaluateSignal(Level level, BlockPos pos) {
@@ -90,40 +115,42 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
         BlockEntity be = level.getBlockEntity(pos);
         if (!(be instanceof RemoteTransferBlockEntity rbe)) return;
 
-        int port = rbe.getSendFace();
-        boolean p = false;
-        int maxSig = 0;
-        if (port >= 0 && port < 6) {
-            // 端口模式：只检测端口面的邻居信号
-            Direction portDir = Direction.values()[port];
-            int s = level.getSignal(pos.relative(portDir), portDir.getOpposite());
-            maxSig = s;
-            p = s > 0;
-        } else {
-            // 全向模式：检测所有 6 面
+        List<Integer> myPorts = rbe.getPorts();
+        if (myPorts.isEmpty()) {
+            // 全向模式：任意面信号
+            boolean p = false;
+            int maxSig = 0;
             for (Direction dir : Direction.values()) {
                 int s = level.getSignal(pos.relative(dir), dir.getOpposite());
                 if (s > maxSig) maxSig = s;
-                if (s > 0) {
-                    p = true;
-                }
+                if (s > 0) p = true;
             }
+            System.err.println("[RTB] evaluate pos=" + pos + " mode=all-dir signal=" + maxSig
+                    + " local: " + rbe.isLocalPowered() + " -> " + p);
+            rbe.setLocalPowered(p);
+        } else {
+            // 端口模式：逐组检测端口面
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < myPorts.size(); i++) {
+                Integer port = myPorts.get(i);
+                if (port == null || port < 0 || port > 5) {
+                    rbe.setLocalPowered(i, false);
+                    continue;
+                }
+                Direction portDir = Direction.values()[port];
+                int s = level.getSignal(pos.relative(portDir), portDir.getOpposite());
+                rbe.setLocalPowered(i, s > 0);
+                if (i > 0) sb.append(',');
+                sb.append("g").append(i).append(":p").append(port).append("=").append(s);
+            }
+            System.err.println("[RTB] evaluate pos=" + pos + " ports=" + myPorts + " [" + sb + "]");
         }
-        boolean wasLocal = rbe.isLocalPowered();
-        System.err.println("[RTB] evaluate pos=" + pos + " port=" + port + " portSignal=" + maxSig
-                + " local: " + wasLocal + " -> " + p);
-        rbe.setLocalPowered(p);
 
-        // 把本地输入传输给配对方块（对方端口面输出），并通知其红石网络
+        // 通知配对方块的红石网络：本方输入变化 → 对方输出变化（getSignal 实时读，只需通知重查）
         String pairedId = rbe.getPairedId();
         if (pairedId != null && !pairedId.isEmpty()) {
             BlockPos pairedPos = RemoteTransferBlockEntity.findPaired(pairedId);
             if (pairedPos != null) {
-                BlockEntity pairedBe = level.getBlockEntity(pairedPos);
-                if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
-                    System.err.println("[RTB] transfer local=" + p + " to " + pairedPos);
-                    pairedRbe.setRemotePowered(p);
-                }
                 // 双保险通知：updateNeighbourForOutputSignal 走红石网络，
                 // updateNeighborsAt 直接触发邻居方块（活塞/粉）的 neighborChanged——活塞只认这个
                 level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
@@ -143,15 +170,11 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
     }
 
     private InteractionResult openPanel(Level level, BlockPos pos, Player player) {
-        System.err.println("[CodeBlockMod] RTB right-click: client=" + level.isClientSide() + " pos=" + pos);
         if (level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);
-            System.err.println("[CodeBlockMod] RTB BE: " + (be != null ? be.getClass().getSimpleName() : "null"));
             if (be instanceof RemoteTransferBlockEntity rbe) {
-                System.err.println("[CodeBlockMod] Opening RTB screen...");
                 net.minecraft.client.Minecraft.getInstance().setScreenAndShow(
                     new codeblockmod.client.RemoteTransferScreen(rbe));
-                System.err.println("[CodeBlockMod] setScreenAndShow done.");
             }
             return InteractionResult.SUCCESS;
         }
