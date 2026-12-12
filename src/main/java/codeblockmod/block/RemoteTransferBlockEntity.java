@@ -42,9 +42,7 @@ public class RemoteTransferBlockEntity extends BlockEntity {
 
     public static BlockPos findPaired(String pairedId) {
         if (pairedId == null || pairedId.isEmpty()) return null;
-        String ownId = PAIR_MAP.get(pairedId);
-        if (ownId == null) return null;
-        return ID_REGISTRY.get(ownId);
+        return ID_REGISTRY.get(pairedId);
     }
 
     public int getRemoteSignal(int channel) {

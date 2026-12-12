@@ -62,15 +62,21 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
         if (!level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof RemoteTransferBlockEntity rbe) {
-                // 检查邻居是否有红石信号（查邻居，不查自身，避免循环引用）
+                // 检查邻居是否有红石信号（getSignal 检测强信号+弱信号，getDirectSignal 只检测强信号）
                 boolean p = false;
                 for (Direction dir : Direction.values()) {
-                    if (level.getDirectSignal(pos.relative(dir), dir.getOpposite()) > 0) {
+                    if (level.getSignal(pos.relative(dir), dir.getOpposite()) > 0) {
                         p = true;
                         break;
                     }
                 }
+                boolean wasPowered = rbe.isPowered();
                 rbe.setPowered(p);
+
+                // 自身供电状态变化时通知自己的红石网络
+                if (p != wasPowered) {
+                    level.updateNeighbourForOutputSignal(pos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+                }
 
                 // 把供电状态镜像到配对方块，并通知其红石网络
                 String pairedId = rbe.getPairedId();
