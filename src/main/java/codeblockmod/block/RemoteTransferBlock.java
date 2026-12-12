@@ -35,6 +35,8 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
         return true;
     }
 
+    private static long lastSigLog = 0;
+
     @Override
     protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
         if (level instanceof Level l) {
@@ -48,11 +50,13 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
                 } else {
                     result = rbe.isPowered() ? 15 : 0;
                 }
-                // 调试日志：只在有配置或供电时打印，避免刷屏
-                if (rbe.isPowered() || rbe.getOwnId() != null && !rbe.getOwnId().isEmpty()) {
+                // 调试日志：节流 300ms，红石粉查询频繁避免刷屏
+                long now = System.currentTimeMillis();
+                if (now - lastSigLog > 300) {
+                    lastSigLog = now;
                     System.err.println("[RTB] getSignal pos=" + pos + " dir=" + direction
                             + " sendFace=" + sendFace + " powered=" + rbe.isPowered()
-                            + " -> returns " + result);
+                            + " ownId=" + rbe.getOwnId() + " -> returns " + result);
                 }
                 return result;
             }
@@ -67,6 +71,7 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
 
     @Override
     protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, Orientation orientation, boolean isMoving) {
+        System.err.println("[RTB] neighborChanged fired pos=" + pos + " client=" + level.isClientSide() + " neighbor=" + neighborBlock);
         super.neighborChanged(state, level, pos, neighborBlock, orientation, isMoving);
         if (!level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);

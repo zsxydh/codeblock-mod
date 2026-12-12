@@ -61,6 +61,8 @@ public class RemoteTransferBlockEntity extends BlockEntity {
                 }
             }
             if (be instanceof RemoteTransferBlockEntity rbe) {
+                System.err.println("[RTB] pending update applied pos=" + pos + " ownId=" + data[0]
+                        + " pairedId=" + data[1] + " face=" + data[2]);
                 rbe.setOwnId(data[0]);
                 rbe.setPairedId(data[1]);
                 try { rbe.setSendFace(Integer.parseInt(data[2])); } catch (Exception e) { rbe.setSendFace(0); }

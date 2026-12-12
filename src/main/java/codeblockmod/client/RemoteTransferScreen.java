@@ -63,6 +63,8 @@ public class RemoteTransferScreen extends Screen {
 
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         net.minecraft.client.server.IntegratedServer server = mc.getSingleplayerServer();
+        System.err.println("[RTB] screen save pos=" + be.getBlockPos() + " ownId=" + ownId
+                + " pairedId=" + pairedId + " face=" + sendFace + " singleplayer=" + (server != null));
         // 客户端 BE 立即更新（重开面板马上能看到刚保存的值）
         be.setOwnId(ownId);
         be.setPairedId(pairedId);

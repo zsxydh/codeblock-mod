@@ -1,5 +1,5 @@
-debug: add signal chain logging to locate redstone break point
+debug: trace every link of signal chain
 
-- neighborChanged logs: ownId/pairedId/maxNeighborSignal/findPaired/pairedBE/mirror
-- getSignal logs: dir/sendFace/powered/return value
-- logs go to latest.log for offline analysis
+- neighborChanged logs unconditionally at method entry (verify it is actually invoked)
+- getSignal logs throttled 300ms unconditionally (verify redstone queries reach block)
+- screen save + pending update queue logs (verify save path)
