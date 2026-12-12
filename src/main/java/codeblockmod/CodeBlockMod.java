@@ -205,7 +205,7 @@ public class CodeBlockMod implements ModInitializer {
             rbe.setPairedId(pairedId);
             rbe.setSendFace(sendFace);
             rbe.setPowered(rbe.isPowered()); // keep current powered state
-            rbe.markDirty();
+            rbe.setChanged();
             level.updateNeighbourForOutputSignal(pos, REMOTE_TRANSFER_BLOCK);
         }
     }
