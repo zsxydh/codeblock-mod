@@ -12,7 +12,7 @@ import codeblockmod.block.RemoteTransferBlockEntity;
 public class RemoteTransferScreen extends Screen {
 
     private static final int PANEL_W = 320;
-    private static final int PANEL_H = 220;
+    private static final int PANEL_H = 240;
 
     private EditBox ownIdInput;
     private EditBox pairedIdInput;
@@ -30,19 +30,19 @@ public class RemoteTransferScreen extends Screen {
         int py = (height - PANEL_H) / 2;
 
         // Own ID
-        this.ownIdInput = new EditBox(this.font, px + 20, py + 40, PANEL_W - 40, 20, Component.literal(""));
+        this.ownIdInput = new EditBox(this.font, px + 20, py + 36, PANEL_W - 40, 20, Component.literal(""));
         this.ownIdInput.setValue(be.getOwnId());
         this.ownIdInput.setHint(Component.literal("本方块编号"));
         this.addRenderableWidget(this.ownIdInput);
 
         // Paired ID
-        this.pairedIdInput = new EditBox(this.font, px + 20, py + 70, PANEL_W - 40, 20, Component.literal(""));
+        this.pairedIdInput = new EditBox(this.font, px + 20, py + 80, PANEL_W - 40, 20, Component.literal(""));
         this.pairedIdInput.setValue(be.getPairedId());
         this.pairedIdInput.setHint(Component.literal("配对方块编号"));
         this.addRenderableWidget(this.pairedIdInput);
 
         // Send Face
-        this.sendFaceInput = new EditBox(this.font, px + 20, py + 100, PANEL_W - 40, 20, Component.literal(""));
+        this.sendFaceInput = new EditBox(this.font, px + 20, py + 124, PANEL_W - 40, 20, Component.literal(""));
         this.sendFaceInput.setValue(be.getSendFace() >= 0 ? String.valueOf(be.getSendFace()) : "0");
         this.sendFaceInput.setHint(Component.literal("发送面 0-5"));
         this.addRenderableWidget(this.sendFaceInput);
@@ -56,7 +56,7 @@ public class RemoteTransferScreen extends Screen {
         be.setOwnId(ownIdInput.getValue());
         be.setPairedId(pairedIdInput.getValue());
         try { be.setSendFace(Integer.parseInt(sendFaceInput.getValue().trim())); } catch (Exception e) { be.setSendFace(0); }
-        if (be.getLevel() != null) be.getLevel().updateNeighborsAt(be.getBlockPos(), codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+        if (be.getLevel() != null) be.getLevel().updateNeighbourForOutputSignal(be.getBlockPos(), codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
         this.onClose();
     }
 

@@ -74,7 +74,11 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         if (pairedId == null || pairedId.isEmpty()) return;
         BlockPos pairedPos = findPaired(pairedId);
         if (pairedPos == null || getLevel() == null) return;
-        getLevel().updateNeighborsAt(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+        BlockEntity pairedBe = getLevel().getBlockEntity(pairedPos);
+        if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
+            pairedRbe.setPowered(value > 0);
+        }
+        getLevel().updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
     }
 
     @Override
@@ -116,6 +120,10 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         if (pairedId == null || pairedId.isEmpty() || level == null) return;
         BlockPos pairedPos = findPaired(pairedId);
         if (pairedPos == null) return;
-        level.updateNeighborsAt(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+        BlockEntity pairedBe = level.getBlockEntity(pairedPos);
+        if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
+            pairedRbe.setPowered(value > 0);
+        }
+        level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
     }
 }

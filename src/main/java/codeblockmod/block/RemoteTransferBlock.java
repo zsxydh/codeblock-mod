@@ -13,7 +13,6 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.redstone.Orientation;
-import net.minecraft.world.level.redstone.Orientation;
 import net.minecraft.world.phys.BlockHitResult;
 
 public class RemoteTransferBlock extends Block implements EntityBlock {
@@ -41,7 +40,12 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
         if (level instanceof Level l) {
             BlockEntity be = l.getBlockEntity(pos);
             if (be instanceof RemoteTransferBlockEntity rbe) {
-                return rbe.getSignalFromNeighbors(direction.ordinal());
+                int sendFace = rbe.getSendFace();
+                // sendFace >= 0 时只从指定面输出信号；-1 时全面输出
+                if (sendFace >= 0 && direction.getOpposite().ordinal() != sendFace) {
+                    return 0;
+                }
+                return rbe.isPowered() ? 15 : 0;
             }
         }
         return 0;
@@ -58,11 +62,28 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
         if (!level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof RemoteTransferBlockEntity rbe) {
-                // Check if any neighbor is a redstone source (simple check: redstone wire or powered block)
-                boolean p = level.getSignal(pos, Direction.DOWN) > 0 || level.getSignal(pos, Direction.UP) > 0
-                        || level.getSignal(pos, Direction.NORTH) > 0 || level.getSignal(pos, Direction.SOUTH) > 0
-                        || level.getSignal(pos, Direction.WEST) > 0 || level.getSignal(pos, Direction.EAST) > 0;
+                // 检查邻居是否有红石信号（查邻居，不查自身，避免循环引用）
+                boolean p = false;
+                for (Direction dir : Direction.values()) {
+                    if (level.getDirectSignal(pos.relative(dir), dir.getOpposite()) > 0) {
+                        p = true;
+                        break;
+                    }
+                }
                 rbe.setPowered(p);
+
+                // 把供电状态镜像到配对方块，并通知其红石网络
+                String pairedId = rbe.getPairedId();
+                if (pairedId != null && !pairedId.isEmpty()) {
+                    BlockPos pairedPos = RemoteTransferBlockEntity.findPaired(pairedId);
+                    if (pairedPos != null) {
+                        BlockEntity pairedBe = level.getBlockEntity(pairedPos);
+                        if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
+                            pairedRbe.setPowered(p);
+                        }
+                        level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+                    }
+                }
             }
         }
     }
