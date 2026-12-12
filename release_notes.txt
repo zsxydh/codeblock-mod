@@ -1,5 +1,8 @@
-debug: trace every link of signal chain
+fix: ghfast CDN stale cache + CI incremental build
 
-- neighborChanged logs unconditionally at method entry (verify it is actually invoked)
-- getSignal logs throttled 300ms unconditionally (verify redstone queries reach block)
-- screen save + pending update queue logs (verify save path)
+- deploy.py: proxy HEAD validation (skip proxies serving stale cached files),
+  gh-proxy.com first, size double-check after download
+- build.yml: remove clean, cache build/ dir keyed by source hash for
+  incremental compile (restore-keys prefix), setup-java keeps gradle deps
+- root cause of 'no debug logs in game': ghfast.top served a stale cached jar
+  with same size but different content

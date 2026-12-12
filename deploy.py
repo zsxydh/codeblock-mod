@@ -33,7 +33,7 @@ MODS = r'D:\mc\.minecraft\mods\codeblock-mod-26.2.jar'
 ARIA2 = r'D:\tools\aria2-1.37.0-win-64bit-build1\aria2-1.37.0-win-64bit-build1\aria2c.exe'
 GH = r'D:\tools\gh\bin\gh.exe'
 REPO = 'zsxydh/codeblock-mod'
-PROXY_PREFIX = 'https://ghfast.top/'
+PROXIES = ['https://gh-proxy.com/', 'https://ghfast.top/']
 POLL_INTERVAL = 3
 POLL_TIMEOUT = 900  # 15 min
 GH_CHECK_EVERY = 10  # poll rounds between gh status checks
@@ -99,7 +99,6 @@ def main():
     ver = get_version()
     asset = f'codeblock-mod-{ver}.jar'
     direct_url = f'https://github.com/{REPO}/releases/download/{ver}/{asset}'
-    proxy_url = PROXY_PREFIX + direct_url
 
     # 1. write release notes file
     notes_path = os.path.join(PROJ, 'release_notes.txt')
@@ -132,6 +131,7 @@ def main():
     print(f'[4/5] polling {direct_url} (existed before push: {had_before})')
     start = time.time()
     rounds = 0
+    final_etag, final_lm, final_clen = '', '', ''
     while time.time() - start < POLL_TIMEOUT:
         time.sleep(POLL_INTERVAL)
         rounds += 1
@@ -142,6 +142,7 @@ def main():
             fresh = (not had_before) or (etag and pre_etag and etag != pre_etag) or \
                     (lm and pre_lm and lm != pre_lm) or (not etag and not lm)
             if fresh:
+                final_etag, final_lm, final_clen = etag, lm, clen
                 print(f'    asset ready ({clen} bytes) after {int(time.time()-start)}s')
                 break
         elif st == -1:
@@ -155,18 +156,32 @@ def main():
         sys.exit(f'[FATAL] timeout {POLL_TIMEOUT}s waiting for new asset')
 
     # 5. download via proxy with aria2 16 threads
+    #    CDN cache guard: proxy HEAD must match the direct etag/size, else that
+    #    proxy is serving a STALE cached file -> skip to next source
     tmp = MODS + '.new'
     if os.path.exists(tmp):
         os.remove(tmp)
-    print(f'[5/5] aria2 16-thread downloading via {PROXY_PREFIX}...')
-    if not aria2_download(proxy_url, tmp):
-        print('    ghfast.top failed, fallback to gh-proxy.com...')
+    downloaded = False
+    for prefix in PROXIES:
+        purl = prefix + direct_url
+        st, etag, lm, clen = head(purl)
+        stale = st == 200 and final_clen and clen and clen != final_clen
+        if stale:
+            print(f'    [stale] {prefix} serves cached file ({clen}B != {final_clen}B), skip')
+            continue
+        print(f'[5/5] aria2 16-thread downloading via {prefix}...')
+        if aria2_download(purl, tmp):
+            if final_clen and str(os.path.getsize(tmp)) != str(final_clen):
+                print(f'    [stale] {prefix} file size mismatch after download, skip')
+                os.remove(tmp)
+                continue
+            downloaded = True
+            break
         if os.path.exists(tmp):
             os.remove(tmp)
-        if not aria2_download('https://gh-proxy.com/' + direct_url, tmp):
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            sys.exit('[FATAL] all download sources failed')
+        print(f'    [fail] {prefix} download failed, trying next...')
+    if not downloaded:
+        sys.exit('[FATAL] all download sources failed/stale')
 
     # replace jar
     try:

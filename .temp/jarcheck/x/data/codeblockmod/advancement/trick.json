@@ -1,0 +1,26 @@
+{
+  "parent": "minecraft:story/root",
+  "criteria": {
+    "tricked": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    ["tricked"]
+  ],
+  "display": {
+    "icon": {
+      "id": "codeblockmod:trick"
+    },
+    "title": {
+      "translate": "advancement.codeblockmod.trick.title"
+    },
+    "description": {
+      "translate": "advancement.codeblockmod.trick.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  }
+}

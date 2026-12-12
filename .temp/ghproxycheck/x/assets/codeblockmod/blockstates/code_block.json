@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "codeblockmod:block/code_block" }
+  }
+}

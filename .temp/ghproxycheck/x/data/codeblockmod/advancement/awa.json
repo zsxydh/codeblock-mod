@@ -1,0 +1,26 @@
+{
+  "parent": "minecraft:story/root",
+  "criteria": {
+    "pranked": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    ["pranked"]
+  ],
+  "display": {
+    "icon": {
+      "id": "codeblockmod:notouchme"
+    },
+    "title": {
+      "translate": "advancement.codeblockmod.awa.title"
+    },
+    "description": {
+      "translate": "advancement.codeblockmod.awa.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  }
+}
