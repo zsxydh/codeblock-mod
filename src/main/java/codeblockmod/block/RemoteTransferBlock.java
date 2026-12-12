@@ -48,14 +48,15 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
                 if (sendFace >= 0 && direction.getOpposite().ordinal() != sendFace) {
                     result = 0;
                 } else {
-                    result = rbe.isPowered() ? 15 : 0;
+                    // 输出 = 配对方块传来的信号（remotePowered），不是自己的本地输入
+                    result = rbe.isRemotePowered() ? 15 : 0;
                 }
                 // 调试日志：节流 300ms，红石粉查询频繁避免刷屏
                 long now = System.currentTimeMillis();
                 if (now - lastSigLog > 300) {
                     lastSigLog = now;
                     System.err.println("[RTB] getSignal pos=" + pos + " dir=" + direction
-                            + " sendFace=" + sendFace + " powered=" + rbe.isPowered()
+                            + " sendFace=" + sendFace + " remote=" + rbe.isRemotePowered()
                             + " ownId=" + rbe.getOwnId() + " -> returns " + result);
                 }
                 return result;
@@ -98,25 +99,20 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
                 p = true;
             }
         }
-        boolean wasPowered = rbe.isPowered();
-        System.err.println("[RTB] evaluate pos=" + pos + " triggerNeighborSignal=" + maxSig
-                + " powered: " + wasPowered + " -> " + p);
-        rbe.setPowered(p);
+        boolean wasLocal = rbe.isLocalPowered();
+        System.err.println("[RTB] evaluate pos=" + pos + " localSignal=" + maxSig
+                + " local: " + wasLocal + " -> " + p);
+        rbe.setLocalPowered(p);
 
-        // 自身供电状态变化时通知自己的红石网络
-        if (p != wasPowered) {
-            level.updateNeighbourForOutputSignal(pos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
-        }
-
-        // 把供电状态镜像到配对方块，并通知其红石网络
+        // 把本地输入传输给配对方块（对方输出 remotePowered = 本地输入 localPowered），并通知其红石网络
         String pairedId = rbe.getPairedId();
         if (pairedId != null && !pairedId.isEmpty()) {
             BlockPos pairedPos = RemoteTransferBlockEntity.findPaired(pairedId);
             if (pairedPos != null) {
                 BlockEntity pairedBe = level.getBlockEntity(pairedPos);
                 if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
-                    System.err.println("[RTB] mirror powered=" + p + " to " + pairedPos);
-                    pairedRbe.setPowered(p);
+                    System.err.println("[RTB] transfer local=" + p + " to " + pairedPos);
+                    pairedRbe.setRemotePowered(p);
                 }
                 level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
             }

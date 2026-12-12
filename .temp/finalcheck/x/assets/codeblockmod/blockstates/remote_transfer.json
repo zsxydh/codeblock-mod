@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "codeblockmod:block/remote_transfer"
+    }
+  }
+}

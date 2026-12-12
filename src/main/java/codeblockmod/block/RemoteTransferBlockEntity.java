@@ -142,16 +142,20 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         return 0;
     }
 
-    /** Read neighbor signal on a specific face without calling getSignal (avoids recursion). */
+    /** Read own local input signal (for API getRemoteSignal on the paired side). */
     public int getSignalFromNeighbors(int channel) {
-        // Check if this block is powered by redstone (stored state, updated by neighborChanged)
-        return powered ? 15 : 0;
+        return localPowered ? 15 : 0;
     }
 
-    private boolean powered = false;
+    /** 语义拆分：localPowered = 自己邻居的供电（输入）；remotePowered = 配对方块传来的信号（输出源）。
+     * 之前单字段 powered 混两种语义，双向镜像时互相覆盖导致信号丢失。 */
+    private boolean localPowered = false;
+    private boolean remotePowered = false;
 
-    public void setPowered(boolean p) { this.powered = p; }
-    public boolean isPowered() { return powered; }
+    public void setLocalPowered(boolean p) { this.localPowered = p; }
+    public boolean isLocalPowered() { return localPowered; }
+    public void setRemotePowered(boolean p) { this.remotePowered = p; }
+    public boolean isRemotePowered() { return remotePowered; }
 
     public void sendRemoteSignal(int channel, int value) {
         if (pairedId == null || pairedId.isEmpty()) return;
@@ -159,7 +163,7 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         if (pairedPos == null || getLevel() == null) return;
         BlockEntity pairedBe = getLevel().getBlockEntity(pairedPos);
         if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
-            pairedRbe.setPowered(value > 0);
+            pairedRbe.setRemotePowered(value > 0);
         }
         getLevel().updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
     }
@@ -170,7 +174,8 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         tag.putString("ownId", ownId);
         tag.putString("pairedId", pairedId);
         tag.putInt("sendFace", sendFace);
-        tag.putBoolean("powered", powered);
+        tag.putBoolean("localPowered", localPowered);
+        tag.putBoolean("remotePowered", remotePowered);
     }
 
     @Override
@@ -179,7 +184,8 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         ownId = tag.getStringOr("ownId", "");
         pairedId = tag.getStringOr("pairedId", "");
         sendFace = tag.getIntOr("sendFace", -1);
-        powered = tag.getBooleanOr("powered", false);
+        localPowered = tag.getBooleanOr("localPowered", false);
+        remotePowered = tag.getBooleanOr("remotePowered", false);
         if (!ownId.isEmpty()) ID_REGISTRY.put(ownId, getBlockPos().immutable());
         if (!pairedId.isEmpty()) PAIR_MAP.put(pairedId, ownId);
     }
@@ -196,7 +202,8 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         tag.putString("ownId", ownId);
         tag.putString("pairedId", pairedId);
         tag.putInt("sendFace", sendFace);
-        tag.putBoolean("powered", powered);
+        tag.putBoolean("localPowered", localPowered);
+        tag.putBoolean("remotePowered", remotePowered);
         return tag;
     }
 
@@ -221,7 +228,7 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         if (pairedPos == null) return;
         BlockEntity pairedBe = level.getBlockEntity(pairedPos);
         if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
-            pairedRbe.setPowered(value > 0);
+            pairedRbe.setRemotePowered(value > 0);
         }
         level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
     }
