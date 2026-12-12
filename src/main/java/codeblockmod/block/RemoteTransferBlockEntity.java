@@ -7,7 +7,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class RemoteTransferBlockEntity extends BlockEntity {
 
@@ -18,6 +20,37 @@ public class RemoteTransferBlockEntity extends BlockEntity {
 
     private static final Map<String, BlockPos> ID_REGISTRY = new ConcurrentHashMap<>();
     private static final Map<String, String> PAIR_MAP = new ConcurrentHashMap<>();
+
+    /** 待处理的配置更新（由 Screen 在客户端入队，服务端 tick 出队处理）。 */
+    private static final Queue<int[]> PENDING_POS = new ConcurrentLinkedQueue<>();
+    private static final Queue<String[]> PENDING_DATA = new ConcurrentLinkedQueue<>();
+
+    /** 客户端 Screen 保存时调用：入队配置更新，服务端下一 tick 处理。 */
+    public static void queueUpdate(BlockPos pos, String ownId, String pairedId, int sendFace) {
+        PENDING_POS.add(new int[]{pos.getX(), pos.getY(), pos.getZ()});
+        PENDING_DATA.add(new String[]{ownId, pairedId, String.valueOf(sendFace)});
+    }
+
+    /** 服务端 tick 时调用：处理所有待更新的配置，直接改服务端 BlockEntity 并写 NBT。 */
+    public static void processPendingUpdates(net.minecraft.server.MinecraftServer server) {
+        while (!PENDING_POS.isEmpty()) {
+            int[] posArr = PENDING_POS.poll();
+            String[] data = PENDING_DATA.poll();
+            if (data == null) continue;
+            BlockPos pos = new BlockPos(posArr[0], posArr[1], posArr[2]);
+            for (ServerLevel level : server.allLevels()) {
+                BlockEntity be = level.getBlockEntity(pos);
+                if (be instanceof RemoteTransferBlockEntity rbe) {
+                    rbe.setOwnId(data[0]);
+                    rbe.setPairedId(data[1]);
+                    try { rbe.setSendFace(Integer.parseInt(data[2])); } catch (Exception e) { rbe.setSendFace(0); }
+                    rbe.setChanged();
+                    level.updateNeighbourForOutputSignal(pos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+                    break;
+                }
+            }
+        }
+    }
 
     public RemoteTransferBlockEntity(BlockPos pos, BlockState state) {
         super(codeblockmod.CodeBlockMod.REMOTE_TRANSFER_ENTITY, pos, state);

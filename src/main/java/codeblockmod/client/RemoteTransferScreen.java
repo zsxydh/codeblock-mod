@@ -57,15 +57,9 @@ public class RemoteTransferScreen extends Screen {
         String pairedId = pairedIdInput.getValue().trim();
         int sendFace;
         try { sendFace = Integer.parseInt(sendFaceInput.getValue().trim()); } catch (Exception e) { sendFace = 0; }
-        // 立即更新客户端 BlockEntity（单人模式下立即生效）
-        be.setOwnId(ownId);
-        be.setPairedId(pairedId);
-        be.setSendFace(sendFace);
-        be.setChanged();
-        // 发包到服务端，由服务端写 NBT（单人+多人通用）
-        codeblockmod.client.RenamePacket.sendRemoteTransferConfig(
-                be.getBlockPos().getX(), be.getBlockPos().getY(), be.getBlockPos().getZ(),
-                ownId, pairedId, sendFace);
+        // 入队配置更新，服务端下一 tick 在服务端线程直接改 BlockEntity 并写 NBT
+        codeblockmod.block.RemoteTransferBlockEntity.queueUpdate(
+                be.getBlockPos(), ownId, pairedId, sendFace);
         this.onClose();
     }
 

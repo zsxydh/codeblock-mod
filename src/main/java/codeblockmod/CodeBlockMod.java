@@ -250,7 +250,10 @@ public class CodeBlockMod implements ModInitializer {
             }
             DataPackSync.sync(server);
         });
-        ServerTickEvents.END_SERVER_TICK.register(server -> CodeBlockEntity.tickAll(server));
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            CodeBlockEntity.tickAll(server);
+            RemoteTransferBlockEntity.processPendingUpdates(server);
+        });
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> {
             if (!level.isClientSide() && level.getBlockEntity(pos) instanceof CodeBlockEntity cbe) {
                 if (player instanceof ServerPlayer sp) cbe.startMining(sp);
