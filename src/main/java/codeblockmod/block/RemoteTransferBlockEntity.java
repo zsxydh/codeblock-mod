@@ -38,16 +38,28 @@ public class RemoteTransferBlockEntity extends BlockEntity {
             String[] data = PENDING_DATA.poll();
             if (data == null) continue;
             BlockPos pos = new BlockPos(posArr[0], posArr[1], posArr[2]);
-            for (ServerLevel level : server.allLevels()) {
-                BlockEntity be = level.getBlockEntity(pos);
-                if (be instanceof RemoteTransferBlockEntity rbe) {
-                    rbe.setOwnId(data[0]);
-                    rbe.setPairedId(data[1]);
-                    try { rbe.setSendFace(Integer.parseInt(data[2])); } catch (Exception e) { rbe.setSendFace(0); }
-                    rbe.setChanged();
-                    level.updateNeighbourForOutputSignal(pos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
-                    break;
+            // 单人模式：主世界；先试 overworld，找不到再遍历玩家所在维度
+            ServerLevel level = server.overworld();
+            BlockEntity be = level.getBlockEntity(pos);
+            if (!(be instanceof RemoteTransferBlockEntity)) {
+                // 尝试其他维度（玩家所在的 level）
+                for (var p : server.getPlayerList().getPlayers()) {
+                    if (p.level() instanceof ServerLevel sl) {
+                        BlockEntity be2 = sl.getBlockEntity(pos);
+                        if (be2 instanceof RemoteTransferBlockEntity) {
+                            be = be2;
+                            level = sl;
+                            break;
+                        }
+                    }
                 }
+            }
+            if (be instanceof RemoteTransferBlockEntity rbe) {
+                rbe.setOwnId(data[0]);
+                rbe.setPairedId(data[1]);
+                try { rbe.setSendFace(Integer.parseInt(data[2])); } catch (Exception e) { rbe.setSendFace(0); }
+                rbe.setChanged();
+                level.updateNeighbourForOutputSignal(pos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
             }
         }
     }
