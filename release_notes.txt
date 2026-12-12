@@ -1,33 +1,5 @@
-## CodeBlock Mod 0.1.1
+debug: add signal chain logging to locate redstone break point
 
-### 中文
-
-- Minecraft 26.2（Fabric, JDK 25）
-- 多窗口分屏——独立 OS 窗口实时镜像游戏画面
-- 交互式框选——8 点扭曲变形 + 自由套索镂空
-- 任务栏分组——小窗口独立成应用图标，同组自动堆叠
-- AWA 模式——主窗口黑屏只留输入，全部画面外置
-- 6 语言支持（中/英/俄/韩/阿/法）
-- 图片与视频显示源（JCodec 纯 Java mp4/H.264 解码）
-- 远程传输方块——零延迟零衰减无线红石中继
-- 多窗口编排——时间轴 JSON 驱动积木
-- GPL v3 许可证
-
-#### 本次更新
-
-- 远程传输方块：配置保存（NBT）+ 客户端同步
-- 发送面默认空 = 全向输出（此前默认 0 导致只从底面输出）
-
-### English
-
-- Minecraft 26.2 (Fabric, JDK 25)
-- Multi-window split-screen, interactive region select, taskbar grouping, AWA mode
-- 6-language support (zh/en/ru/ko/ar/fr)
-- Picture & video display sources (JCodec pure-Java mp4/H.264 decode)
-- Remote Transfer Block — zero-latency wireless redstone relay
-- Multi-window orchestration, GPL v3 license
-
-#### This update
-
-- Remote Transfer Block: config NBT persistence + client sync
-- sendFace default empty = all-face output (was 0 = bottom-only)
+- neighborChanged logs: ownId/pairedId/maxNeighborSignal/findPaired/pairedBE/mirror
+- getSignal logs: dir/sendFace/powered/return value
+- logs go to latest.log for offline analysis

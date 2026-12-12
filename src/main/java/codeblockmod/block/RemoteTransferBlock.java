@@ -42,10 +42,19 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
             if (be instanceof RemoteTransferBlockEntity rbe) {
                 int sendFace = rbe.getSendFace();
                 // sendFace >= 0 时只从指定面输出信号；-1 时全面输出
+                int result;
                 if (sendFace >= 0 && direction.getOpposite().ordinal() != sendFace) {
-                    return 0;
+                    result = 0;
+                } else {
+                    result = rbe.isPowered() ? 15 : 0;
                 }
-                return rbe.isPowered() ? 15 : 0;
+                // 调试日志：只在有配置或供电时打印，避免刷屏
+                if (rbe.isPowered() || rbe.getOwnId() != null && !rbe.getOwnId().isEmpty()) {
+                    System.err.println("[RTB] getSignal pos=" + pos + " dir=" + direction
+                            + " sendFace=" + sendFace + " powered=" + rbe.isPowered()
+                            + " -> returns " + result);
+                }
+                return result;
             }
         }
         return 0;
@@ -64,13 +73,19 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
             if (be instanceof RemoteTransferBlockEntity rbe) {
                 // 检查邻居是否有红石信号（getSignal 检测强信号+弱信号，getDirectSignal 只检测强信号）
                 boolean p = false;
+                int maxSig = 0;
                 for (Direction dir : Direction.values()) {
-                    if (level.getSignal(pos.relative(dir), dir.getOpposite()) > 0) {
+                    int s = level.getSignal(pos.relative(dir), dir.getOpposite());
+                    if (s > maxSig) maxSig = s;
+                    if (s > 0) {
                         p = true;
-                        break;
                     }
                 }
                 boolean wasPowered = rbe.isPowered();
+                System.err.println("[RTB] neighborChanged pos=" + pos
+                        + " ownId=" + rbe.getOwnId() + " pairedId=" + rbe.getPairedId()
+                        + " maxNeighborSignal=" + maxSig
+                        + " powered: " + wasPowered + " -> " + p);
                 rbe.setPowered(p);
 
                 // 自身供电状态变化时通知自己的红石网络
@@ -82,9 +97,14 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
                 String pairedId = rbe.getPairedId();
                 if (pairedId != null && !pairedId.isEmpty()) {
                     BlockPos pairedPos = RemoteTransferBlockEntity.findPaired(pairedId);
+                    System.err.println("[RTB] findPaired(" + pairedId + ") = " + pairedPos);
                     if (pairedPos != null) {
                         BlockEntity pairedBe = level.getBlockEntity(pairedPos);
+                        System.err.println("[RTB] paired BE at " + pairedPos + " = "
+                                + (pairedBe == null ? "null" : pairedBe.getClass().getSimpleName()));
                         if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
+                            System.err.println("[RTB] mirror powered=" + p + " to " + pairedPos
+                                    + " (was " + pairedRbe.isPowered() + ")");
                             pairedRbe.setPowered(p);
                         }
                         level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
