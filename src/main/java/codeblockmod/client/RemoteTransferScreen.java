@@ -57,9 +57,19 @@ public class RemoteTransferScreen extends Screen {
         String pairedId = pairedIdInput.getValue().trim();
         int sendFace;
         try { sendFace = Integer.parseInt(sendFaceInput.getValue().trim()); } catch (Exception e) { sendFace = 0; }
-        // 入队配置更新，服务端下一 tick 在服务端线程直接改 BlockEntity 并写 NBT
-        codeblockmod.block.RemoteTransferBlockEntity.queueUpdate(
-                be.getBlockPos(), ownId, pairedId, sendFace);
+
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        net.minecraft.client.server.IntegratedServer server = mc.getSingleplayerServer();
+        if (server != null) {
+            // 单人模式：客户端与服务端同一 JVM，静态队列由服务端 tick 直接处理，不发网络包
+            codeblockmod.block.RemoteTransferBlockEntity.queueUpdate(
+                    be.getBlockPos(), ownId, pairedId, sendFace);
+        } else {
+            // 多人模式：C2S 包发到远端服务端处理；NBT 已写入，存档从单人拿到多人照样能用
+            codeblockmod.client.RenamePacket.sendRemoteTransferConfig(
+                    be.getBlockPos().getX(), be.getBlockPos().getY(), be.getBlockPos().getZ(),
+                    ownId, pairedId, sendFace);
+        }
         this.onClose();
     }
 
