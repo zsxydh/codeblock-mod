@@ -1,9 +1,4 @@
-修复：信号语义拆分 local/remote，双向镜像打架
+修复：信号到达后活塞不动作
 
-根因：powered 单字段混两种语义——B 检测到红石块传 true 给 A，A 自己没电源评估时又把 false 传回去覆盖，信号来回打架丢失
-
-- localPowered = 自己邻居的供电（输入）
-- remotePowered = 配对方块传来的信号（输出源）
-- getSignal 输出 remotePowered：红石块贴 B → B 输入 → A 输出 15 → 活塞动
-- 传输方向：自己的 localPowered → 对方的 remotePowered，互不覆盖
-- NBT 与客户端同步均存两个字段
+- transfer 时双保险通知：updateNeighbourForOutputSignal + updateNeighborsAt
+- 后者直接触发邻居方块的 neighborChanged，活塞只认这个（日志证实贴 A 活塞从未被唤醒查询）

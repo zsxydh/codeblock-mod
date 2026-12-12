@@ -114,7 +114,10 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
                     System.err.println("[RTB] transfer local=" + p + " to " + pairedPos);
                     pairedRbe.setRemotePowered(p);
                 }
+                // 双保险通知：updateNeighbourForOutputSignal 走红石网络，
+                // updateNeighborsAt 直接触发邻居方块（活塞/粉）的 neighborChanged——活塞只认这个
                 level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+                level.updateNeighborsAt(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
             }
         }
     }
