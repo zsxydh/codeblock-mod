@@ -197,14 +197,13 @@ public class CodeBlockMod implements ModInitializer {
 
     /** 远程传输方块：服务端收到客户端保存的配置，更新 BlockEntity 并写入 NBT。 */
     public static void handleRemoteTransferConfig(int x, int y, int z, String ownId, String pairedId, int sendFace, net.minecraft.world.level.Level level) {
-        if (level == null || level.isClientSide()) return;
+        if (level == null) return;
         BlockPos pos = new BlockPos(x, y, z);
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof RemoteTransferBlockEntity rbe) {
             rbe.setOwnId(ownId);
             rbe.setPairedId(pairedId);
             rbe.setSendFace(sendFace);
-            rbe.setPowered(rbe.isPowered()); // keep current powered state
             rbe.setChanged();
             level.updateNeighbourForOutputSignal(pos, REMOTE_TRANSFER_BLOCK);
         }

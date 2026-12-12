@@ -153,7 +153,12 @@ public class RenamePacket {
 
         PayloadTypeRegistry.serverboundPlay().register(RemoteTransferConfigPayload.TYPE, RemoteTransferConfigPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(RemoteTransferConfigPayload.TYPE,
-                (payload, context) -> CodeBlockMod.handleRemoteTransferConfig(payload.x(), payload.y(), payload.z(), payload.ownId(), payload.pairedId(), payload.sendFace(), context.player().level()));
+                (payload, context) -> {
+                    var player = context.player();
+                    if (player.level() instanceof net.minecraft.server.level.ServerLevel sl) {
+                        CodeBlockMod.handleRemoteTransferConfig(payload.x(), payload.y(), payload.z(), payload.ownId(), payload.pairedId(), payload.sendFace(), sl);
+                    }
+                });
     }
 
     /** 客户端注册：接收服务端回传的编译结果（S2C），交给 CodeBlockModClient 缓存供界面显示。 */
