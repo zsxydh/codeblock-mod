@@ -27,6 +27,7 @@ import codeblockmod.loader.DataPackSync;
 import codeblockmod.loader.ProgramLoader;
 import codeblockmod.util.CodeBlockPaths;
 import codeblockmod.client.RenamePacket;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
@@ -41,6 +42,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.storage.LevelResource;
@@ -191,6 +193,21 @@ public class CodeBlockMod implements ModInitializer {
                 LOGGER.warn("[代码方块] 回传编译结果失败：{}", t.toString());
             }
         });
+    }
+
+    /** 远程传输方块：服务端收到客户端保存的配置，更新 BlockEntity 并写入 NBT。 */
+    public static void handleRemoteTransferConfig(int x, int y, int z, String ownId, String pairedId, int sendFace, net.minecraft.world.level.Level level) {
+        if (level == null || level.isClientSide()) return;
+        BlockPos pos = new BlockPos(x, y, z);
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof RemoteTransferBlockEntity rbe) {
+            rbe.setOwnId(ownId);
+            rbe.setPairedId(pairedId);
+            rbe.setSendFace(sendFace);
+            rbe.setPowered(rbe.isPowered()); // keep current powered state
+            rbe.markDirty();
+            level.updateNeighbourForOutputSignal(pos, REMOTE_TRANSFER_BLOCK);
+        }
     }
 
     /** AWA 彩蛋：授予「不要碰我。」成就（impossible 触发器直接 award）。 */

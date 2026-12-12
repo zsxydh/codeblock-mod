@@ -53,10 +53,14 @@ public class RemoteTransferScreen extends Screen {
     }
 
     private void save() {
-        be.setOwnId(ownIdInput.getValue());
-        be.setPairedId(pairedIdInput.getValue());
-        try { be.setSendFace(Integer.parseInt(sendFaceInput.getValue().trim())); } catch (Exception e) { be.setSendFace(0); }
-        if (be.getLevel() != null) be.getLevel().updateNeighbourForOutputSignal(be.getBlockPos(), codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+        String ownId = ownIdInput.getValue().trim();
+        String pairedId = pairedIdInput.getValue().trim();
+        int sendFace;
+        try { sendFace = Integer.parseInt(sendFaceInput.getValue().trim()); } catch (Exception e) { sendFace = 0; }
+        // 发包到服务端，由服务端写 NBT
+        codeblockmod.client.RenamePacket.sendRemoteTransferConfig(
+                be.getBlockPos().getX(), be.getBlockPos().getY(), be.getBlockPos().getZ(),
+                ownId, pairedId, sendFace);
         this.onClose();
     }
 

@@ -113,6 +113,24 @@ public class RenamePacket {
         ClientPlayNetworking.send(new ManualRunPayload(blockId));
     }
 
+    /** C2S：远程传输方块配置保存（编号/配对方块编号/发送面/方块位置）。 */
+    public record RemoteTransferConfigPayload(int x, int y, int z, String ownId, String pairedId, int sendFace) implements CustomPacketPayload {
+        public static final Type<RemoteTransferConfigPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("codeblockmod", "rtb_config"));
+        public static final StreamCodec<FriendlyByteBuf, RemoteTransferConfigPayload> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, RemoteTransferConfigPayload::x,
+                ByteBufCodecs.VAR_INT, RemoteTransferConfigPayload::y,
+                ByteBufCodecs.VAR_INT, RemoteTransferConfigPayload::z,
+                ByteBufCodecs.STRING_UTF8, RemoteTransferConfigPayload::ownId,
+                ByteBufCodecs.STRING_UTF8, RemoteTransferConfigPayload::pairedId,
+                ByteBufCodecs.VAR_INT, RemoteTransferConfigPayload::sendFace,
+                RemoteTransferConfigPayload::new);
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    public static void sendRemoteTransferConfig(int x, int y, int z, String ownId, String pairedId, int sendFace) {
+        ClientPlayNetworking.send(new RemoteTransferConfigPayload(x, y, z, ownId, pairedId, sendFace));
+    }
+
     public static void registerServerHandlers() {
         PayloadTypeRegistry.serverboundPlay().register(RenamePayload.TYPE, RenamePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(TogglePausePayload.TYPE, TogglePausePayload.CODEC);
@@ -132,6 +150,10 @@ public class RenamePacket {
         PayloadTypeRegistry.serverboundPlay().register(AwaAwardPayload.TYPE, AwaAwardPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(AwaAwardPayload.TYPE,
                 (payload, context) -> CodeBlockMod.handleAwaAward(context.player()));
+
+        PayloadTypeRegistry.serverboundPlay().register(RemoteTransferConfigPayload.TYPE, RemoteTransferConfigPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(RemoteTransferConfigPayload.TYPE,
+                (payload, context) -> CodeBlockMod.handleRemoteTransferConfig(payload.x(), payload.y(), payload.z(), payload.ownId(), payload.pairedId(), payload.sendFace(), context.player().level()));
     }
 
     /** 客户端注册：接收服务端回传的编译结果（S2C），交给 CodeBlockModClient 缓存供界面显示。 */
