@@ -41,10 +41,10 @@ public class RemoteTransferScreen extends Screen {
         this.pairedIdInput.setHint(Component.literal("配对方块编号"));
         this.addRenderableWidget(this.pairedIdInput);
 
-        // Send Face
+        // Send Face（空 = 全向输出；填 0-5 = 只从该面输出）
         this.sendFaceInput = new EditBox(this.font, px + 20, py + 124, PANEL_W - 40, 20, Component.literal(""));
-        this.sendFaceInput.setValue(be.getSendFace() >= 0 ? String.valueOf(be.getSendFace()) : "0");
-        this.sendFaceInput.setHint(Component.literal("发送面 0-5"));
+        this.sendFaceInput.setValue(be.getSendFace() >= 0 ? String.valueOf(be.getSendFace()) : "");
+        this.sendFaceInput.setHint(Component.literal("发送面（空=全向）"));
         this.addRenderableWidget(this.sendFaceInput);
 
         // Save button
@@ -55,8 +55,11 @@ public class RemoteTransferScreen extends Screen {
     private void save() {
         String ownId = ownIdInput.getValue().trim();
         String pairedId = pairedIdInput.getValue().trim();
-        int sendFace;
-        try { sendFace = Integer.parseInt(sendFaceInput.getValue().trim()); } catch (Exception e) { sendFace = 0; }
+        String faceRaw = sendFaceInput.getValue().trim();
+        int sendFace = -1; // -1 = 全向输出
+        if (!faceRaw.isEmpty()) {
+            try { sendFace = Integer.parseInt(faceRaw); } catch (Exception e) { sendFace = -1; }
+        }
 
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         net.minecraft.client.server.IntegratedServer server = mc.getSingleplayerServer();
@@ -93,7 +96,7 @@ public class RemoteTransferScreen extends Screen {
         // 输入框标签
         g.text(font, "\u00A77本方块编号（与配对方互传用）", px + 20, py + 26, 0xFFAAAAAA);
         g.text(font, "\u00A77配对方块编号（两个都填才能互传）", px + 20, py + 56, 0xFFAAAAAA);
-        g.text(font, "\u00A77发送面（0=下 1=上 2=北 3=南 4=西 5=东）", px + 20, py + 86, 0xFFAAAAAA);
+        g.text(font, "\u00A77发送面（空=全向；0=下 1=上 2=北 3=南 4=西 5=东）", px + 20, py + 86, 0xFFAAAAAA);
 
         // 底部说明
         g.text(font, "\u00A77双方都填编号才能互传；不填无法互传", px + 20, py + 130, 0xFF888888);

@@ -40,6 +40,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout for release
+        uses: actions/checkout@v4
+
       - name: Download artifact
         uses: actions/download-artifact@v4
         with:
@@ -51,34 +54,7 @@ jobs:
         with:
           tag_name: "0.1.1"
           name: "CodeBlock Mod 0.1.1"
-          body: |
-            ## CodeBlock Mod 0.1.1
-
-            ### 中文
-
-            - Minecraft 26.2（Fabric, JDK 25）
-            - 多窗口分屏——独立 OS 窗口实时镜像游戏画面
-            - 交互式框选——8 点扭曲变形 + 自由套索镂空
-            - 任务栏分组——小窗口独立成应用图标，同组自动堆叠
-            - AWA 模式——主窗口黑屏只留输入，全部画面外置
-            - 6 语言支持（中/英/俄/韩/阿/法）
-            - 图片与视频显示源（JCodec 纯 Java mp4/H.264 解码）
-            - 远程传输方块——零延迟零衰减无线红石中继
-            - 多窗口编排——时间轴 JSON 驱动积木
-            - GPL v3 许可证
-
-            ### English
-
-            - Minecraft 26.2 (Fabric, JDK 25)
-            - Multi-window split-screen — independent OS windows real-time mirroring game
-            - Interactive region select — 8-point warp deformation + free lasso cutout
-            - Taskbar grouping — mini-windows become independent app icons, same-group auto-stack
-            - AWA mode — main window blacked out (input only), all visuals externalized
-            - 6-language support (zh/en/ru/ko/ar/fr)
-            - Picture & video display sources (JCodec pure-Java mp4/H.264 decode)
-            - Remote Transfer Block — zero-latency zero-attenuation wireless redstone relay
-            - Multi-window orchestration — timeline JSON driven by blocks
-            - GPL v3 license
+          body_path: release_notes.txt
           files: release/codeblock-mod-0.1.1.jar
           generate_release_notes: true
         env:
