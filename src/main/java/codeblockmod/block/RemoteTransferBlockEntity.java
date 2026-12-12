@@ -2,7 +2,13 @@ package codeblockmod.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -60,6 +66,8 @@ public class RemoteTransferBlockEntity extends BlockEntity {
                 try { rbe.setSendFace(Integer.parseInt(data[2])); } catch (Exception e) { rbe.setSendFace(0); }
                 rbe.setChanged();
                 level.updateNeighbourForOutputSignal(pos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+                // 触发 BE 数据同步到客户端（照搬 CodeBlockEntity 的模式）
+                level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), Block.UPDATE_ALL);
             }
         }
     }
@@ -142,6 +150,22 @@ public class RemoteTransferBlockEntity extends BlockEntity {
         powered = tag.getBooleanOr("powered", false);
         if (!ownId.isEmpty()) ID_REGISTRY.put(ownId, getBlockPos().immutable());
         if (!pairedId.isEmpty()) PAIR_MAP.put(pairedId, ownId);
+    }
+
+    /** 把配置同步到客户端（照搬 CodeBlockEntity 的模式），否则 Screen 读的客户端 BE 永远是空值。 */
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag tag = saveCustomOnly(registries);
+        tag.putString("ownId", ownId);
+        tag.putString("pairedId", pairedId);
+        tag.putInt("sendFace", sendFace);
+        tag.putBoolean("powered", powered);
+        return tag;
     }
 
     public static void clearRegistry(BlockPos pos) {

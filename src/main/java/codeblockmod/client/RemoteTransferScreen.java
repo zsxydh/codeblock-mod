@@ -60,6 +60,10 @@ public class RemoteTransferScreen extends Screen {
 
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         net.minecraft.client.server.IntegratedServer server = mc.getSingleplayerServer();
+        // 客户端 BE 立即更新（重开面板马上能看到刚保存的值）
+        be.setOwnId(ownId);
+        be.setPairedId(pairedId);
+        be.setSendFace(sendFace);
         if (server != null) {
             // 单人模式：客户端与服务端同一 JVM，静态队列由服务端 tick 直接处理，不发网络包
             codeblockmod.block.RemoteTransferBlockEntity.queueUpdate(
