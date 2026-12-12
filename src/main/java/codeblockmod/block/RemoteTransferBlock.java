@@ -71,50 +71,54 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
 
     @Override
     protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, Orientation orientation, boolean isMoving) {
-        System.err.println("[RTB] neighborChanged fired pos=" + pos + " client=" + level.isClientSide() + " neighbor=" + neighborBlock);
         super.neighborChanged(state, level, pos, neighborBlock, orientation, isMoving);
         if (!level.isClientSide()) {
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof RemoteTransferBlockEntity rbe) {
-                // 检查邻居是否有红石信号（getSignal 检测强信号+弱信号，getDirectSignal 只检测强信号）
-                boolean p = false;
-                int maxSig = 0;
-                for (Direction dir : Direction.values()) {
-                    int s = level.getSignal(pos.relative(dir), dir.getOpposite());
-                    if (s > maxSig) maxSig = s;
-                    if (s > 0) {
-                        p = true;
-                    }
-                }
-                boolean wasPowered = rbe.isPowered();
-                System.err.println("[RTB] neighborChanged pos=" + pos
-                        + " ownId=" + rbe.getOwnId() + " pairedId=" + rbe.getPairedId()
-                        + " maxNeighborSignal=" + maxSig
-                        + " powered: " + wasPowered + " -> " + p);
-                rbe.setPowered(p);
+            evaluateSignal(level, pos);
+        }
+    }
 
-                // 自身供电状态变化时通知自己的红石网络
-                if (p != wasPowered) {
-                    level.updateNeighbourForOutputSignal(pos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
-                }
+    /**
+     * 评估本方块的红石供电状态并镜像到配对方块。
+     * 三个触发场景：①邻居变化（neighborChanged）②方块加载进世界（BE setLevel）③配置保存后（processPendingUpdates）。
+     * 场景②③至关重要：红石块早就摆在旁边、进游戏后不变 → neighborChanged 永不触发，
+     * 必须在加载/保存时主动评估一次，否则信号永远传不过去。
+     */
+    public void evaluateSignal(Level level, BlockPos pos) {
+        if (level.isClientSide()) return;
+        BlockEntity be = level.getBlockEntity(pos);
+        if (!(be instanceof RemoteTransferBlockEntity rbe)) return;
 
-                // 把供电状态镜像到配对方块，并通知其红石网络
-                String pairedId = rbe.getPairedId();
-                if (pairedId != null && !pairedId.isEmpty()) {
-                    BlockPos pairedPos = RemoteTransferBlockEntity.findPaired(pairedId);
-                    System.err.println("[RTB] findPaired(" + pairedId + ") = " + pairedPos);
-                    if (pairedPos != null) {
-                        BlockEntity pairedBe = level.getBlockEntity(pairedPos);
-                        System.err.println("[RTB] paired BE at " + pairedPos + " = "
-                                + (pairedBe == null ? "null" : pairedBe.getClass().getSimpleName()));
-                        if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
-                            System.err.println("[RTB] mirror powered=" + p + " to " + pairedPos
-                                    + " (was " + pairedRbe.isPowered() + ")");
-                            pairedRbe.setPowered(p);
-                        }
-                        level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
-                    }
+        // 检查邻居是否有红石信号（getSignal 检测强信号+弱信号）
+        boolean p = false;
+        int maxSig = 0;
+        for (Direction dir : Direction.values()) {
+            int s = level.getSignal(pos.relative(dir), dir.getOpposite());
+            if (s > maxSig) maxSig = s;
+            if (s > 0) {
+                p = true;
+            }
+        }
+        boolean wasPowered = rbe.isPowered();
+        System.err.println("[RTB] evaluate pos=" + pos + " triggerNeighborSignal=" + maxSig
+                + " powered: " + wasPowered + " -> " + p);
+        rbe.setPowered(p);
+
+        // 自身供电状态变化时通知自己的红石网络
+        if (p != wasPowered) {
+            level.updateNeighbourForOutputSignal(pos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
+        }
+
+        // 把供电状态镜像到配对方块，并通知其红石网络
+        String pairedId = rbe.getPairedId();
+        if (pairedId != null && !pairedId.isEmpty()) {
+            BlockPos pairedPos = RemoteTransferBlockEntity.findPaired(pairedId);
+            if (pairedPos != null) {
+                BlockEntity pairedBe = level.getBlockEntity(pairedPos);
+                if (pairedBe instanceof RemoteTransferBlockEntity pairedRbe) {
+                    System.err.println("[RTB] mirror powered=" + p + " to " + pairedPos);
+                    pairedRbe.setPowered(p);
                 }
+                level.updateNeighbourForOutputSignal(pairedPos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
             }
         }
     }

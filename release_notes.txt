@@ -1,1 +1,8 @@
-tool: add gh.idayer.com as first download proxy (2.3MB/s, verified no stale cache)
+修复：红石块早已存在时信号永不评估
+
+根因：neighborChanged 只在邻居变化瞬间触发，红石块进游戏后不再变化，A 从未检测过它的信号
+
+- 抽出 evaluateSignal 公共评估方法（检测邻居信号+镜像到配对方块）
+- BE 加载进世界时（setLevel）入队评估——覆盖红石块早已摆在旁边的场景
+- 配置保存后（processPendingUpdates）对自身和配对方块立即评估
+- 三个触发场景：邻居变化/方块加载/配置保存，全部主动评估

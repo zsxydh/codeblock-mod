@@ -31,45 +31,75 @@ public class RemoteTransferBlockEntity extends BlockEntity {
     private static final Queue<int[]> PENDING_POS = new ConcurrentLinkedQueue<>();
     private static final Queue<String[]> PENDING_DATA = new ConcurrentLinkedQueue<>();
 
+    /** 待信号评估的方块（BE 加载进世界时入队，服务端 tick 出队评估——覆盖红石块早已存在的场景）。 */
+    private static final java.util.Set<BlockPos> PENDING_EVAL = ConcurrentHashMap.newKeySet();
+
+    @Override
+    public void setLevel(net.minecraft.world.level.Level level) {
+        super.setLevel(level);
+        // 服务端方块加载进世界：红石块可能早就摆在旁边（neighborChanged 不会触发），排队主动评估一次
+        if (level != null && !level.isClientSide()) {
+            PENDING_EVAL.add(getBlockPos());
+        }
+    }
+
     /** 客户端 Screen 保存时调用：入队配置更新，服务端下一 tick 处理。 */
     public static void queueUpdate(BlockPos pos, String ownId, String pairedId, int sendFace) {
         PENDING_POS.add(new int[]{pos.getX(), pos.getY(), pos.getZ()});
         PENDING_DATA.add(new String[]{ownId, pairedId, String.valueOf(sendFace)});
     }
 
-    /** 服务端 tick 时调用：处理所有待更新的配置，直接改服务端 BlockEntity 并写 NBT。 */
+    /** 找到方块所在的服务端 level（先主世界，再匹配玩家所在维度）。 */
+    private static ServerLevel findLevel(net.minecraft.server.MinecraftServer server, BlockPos pos) {
+        ServerLevel level = server.overworld();
+        if (level.getBlockEntity(pos) != null) return level;
+        for (var p : server.getPlayerList().getPlayers()) {
+            if (p.level() instanceof ServerLevel sl && sl.getBlockEntity(pos) != null) return sl;
+        }
+        return null;
+    }
+
+    /** 对单个方块触发信号评估（含镜像到配对方块）。 */
+    private static void evaluate(ServerLevel level, BlockPos pos) {
+        if (level.getBlockState(pos).getBlock() instanceof RemoteTransferBlock rtb) {
+            rtb.evaluateSignal(level, pos);
+        }
+    }
+
+    /** 服务端 tick 时调用：处理配置更新 + 方块加载后的首次信号评估。 */
     public static void processPendingUpdates(net.minecraft.server.MinecraftServer server) {
+        // ① 配置更新：写 NBT 后立即对自身和配对方块触发信号评估
         while (!PENDING_POS.isEmpty()) {
             int[] posArr = PENDING_POS.poll();
             String[] data = PENDING_DATA.poll();
             if (data == null) continue;
             BlockPos pos = new BlockPos(posArr[0], posArr[1], posArr[2]);
-            // 单人模式：主世界；先试 overworld，找不到再遍历玩家所在维度
-            ServerLevel level = server.overworld();
+            ServerLevel level = findLevel(server, pos);
+            if (level == null) continue;
             BlockEntity be = level.getBlockEntity(pos);
-            if (!(be instanceof RemoteTransferBlockEntity)) {
-                // 尝试其他维度（玩家所在的 level）
-                for (var p : server.getPlayerList().getPlayers()) {
-                    if (p.level() instanceof ServerLevel sl) {
-                        BlockEntity be2 = sl.getBlockEntity(pos);
-                        if (be2 instanceof RemoteTransferBlockEntity) {
-                            be = be2;
-                            level = sl;
-                            break;
-                        }
-                    }
-                }
-            }
             if (be instanceof RemoteTransferBlockEntity rbe) {
                 System.err.println("[RTB] pending update applied pos=" + pos + " ownId=" + data[0]
                         + " pairedId=" + data[1] + " face=" + data[2]);
                 rbe.setOwnId(data[0]);
                 rbe.setPairedId(data[1]);
-                try { rbe.setSendFace(Integer.parseInt(data[2])); } catch (Exception e) { rbe.setSendFace(0); }
+                try { rbe.setSendFace(Integer.parseInt(data[2])); } catch (Exception e) { rbe.setSendFace(-1); }
                 rbe.setChanged();
-                level.updateNeighbourForOutputSignal(pos, codeblockmod.CodeBlockMod.REMOTE_TRANSFER_BLOCK);
-                // 触发 BE 数据同步到客户端（照搬 CodeBlockEntity 的模式）
                 level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), Block.UPDATE_ALL);
+                // 配置就绪：立即评估自身信号（红石块可能早已在旁边）并镜像
+                evaluate(level, pos);
+                // 配对方块也评估一次（它可能也早就有电源在旁边）
+                BlockPos paired = findPaired(data[1]);
+                if (paired != null) evaluate(level, paired);
+            }
+        }
+        // ② BE 加载进世界后的首次评估（红石块早已存在的场景）
+        if (!PENDING_EVAL.isEmpty()) {
+            for (BlockPos pos : PENDING_EVAL) {
+                ServerLevel level = findLevel(server, pos);
+                if (level != null) {
+                    evaluate(level, pos);
+                }
+                PENDING_EVAL.remove(pos);
             }
         }
     }
