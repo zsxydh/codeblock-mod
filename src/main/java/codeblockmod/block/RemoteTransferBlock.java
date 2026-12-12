@@ -79,32 +79,42 @@ public class RemoteTransferBlock extends Block implements EntityBlock {
     }
 
     /**
-     * 评估本方块的红石供电状态并镜像到配对方块。
-     * 三个触发场景：①邻居变化（neighborChanged）②方块加载进世界（BE setLevel）③配置保存后（processPendingUpdates）。
-     * 场景②③至关重要：红石块早就摆在旁边、进游戏后不变 → neighborChanged 永不触发，
-     * 必须在加载/保存时主动评估一次，否则信号永远传不过去。
+     * 评估本方块端口面的红石输入并传输到配对方块。
+     * 端口模型：每个方块只有一个端口（面板第三空），该面既输入也输出。
+     * A 的 port 面 ↔ B 的 port 面 双向桥接：信号进 A 的口 → B 的口输出；反之亦然。
+     * 端口未设（-1）= 全向模式（兼容旧行为：任意面输入+任意面输出）。
+     * 三个触发场景：①邻居变化 ②方块加载进世界 ③配置保存后。
      */
     public void evaluateSignal(Level level, BlockPos pos) {
         if (level.isClientSide()) return;
         BlockEntity be = level.getBlockEntity(pos);
         if (!(be instanceof RemoteTransferBlockEntity rbe)) return;
 
-        // 检查邻居是否有红石信号（getSignal 检测强信号+弱信号）
+        int port = rbe.getSendFace();
         boolean p = false;
         int maxSig = 0;
-        for (Direction dir : Direction.values()) {
-            int s = level.getSignal(pos.relative(dir), dir.getOpposite());
-            if (s > maxSig) maxSig = s;
-            if (s > 0) {
-                p = true;
+        if (port >= 0 && port < 6) {
+            // 端口模式：只检测端口面的邻居信号
+            Direction portDir = Direction.values()[port];
+            int s = level.getSignal(pos.relative(portDir), portDir.getOpposite());
+            maxSig = s;
+            p = s > 0;
+        } else {
+            // 全向模式：检测所有 6 面
+            for (Direction dir : Direction.values()) {
+                int s = level.getSignal(pos.relative(dir), dir.getOpposite());
+                if (s > maxSig) maxSig = s;
+                if (s > 0) {
+                    p = true;
+                }
             }
         }
         boolean wasLocal = rbe.isLocalPowered();
-        System.err.println("[RTB] evaluate pos=" + pos + " localSignal=" + maxSig
+        System.err.println("[RTB] evaluate pos=" + pos + " port=" + port + " portSignal=" + maxSig
                 + " local: " + wasLocal + " -> " + p);
         rbe.setLocalPowered(p);
 
-        // 把本地输入传输给配对方块（对方输出 remotePowered = 本地输入 localPowered），并通知其红石网络
+        // 把本地输入传输给配对方块（对方端口面输出），并通知其红石网络
         String pairedId = rbe.getPairedId();
         if (pairedId != null && !pairedId.isEmpty()) {
             BlockPos pairedPos = RemoteTransferBlockEntity.findPaired(pairedId);
