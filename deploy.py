@@ -125,7 +125,10 @@ def main():
         sys.exit(f'[FATAL] git push failed:\n{r.stderr.strip()}')
     print('[3/5] pushed to main, CI building...')
 
-    # 4. poll direct URL for new asset (404 = not ready; etag change = re-uploaded)
+    # 4. poll direct URL for new asset
+    #    ready = CI run completed successfully AND (etag changed OR newly appeared)
+    #    (a bare 404->200 flip is NOT enough: asset 302 cache can serve the OLD
+    #    blob during the gap right after push while CI is still building)
     pre_st, pre_etag, pre_lm, _ = head(direct_url)
     had_before = pre_st == 200
     print(f'[4/5] polling {direct_url} (existed before push: {had_before})')
@@ -136,22 +139,26 @@ def main():
         time.sleep(POLL_INTERVAL)
         rounds += 1
         st, etag, lm, clen = head(direct_url)
+        asset_ok = False
         if st == 404:
             pass  # build not finished yet
         elif st == 200:
-            fresh = (not had_before) or (etag and pre_etag and etag != pre_etag) or \
-                    (lm and pre_lm and lm != pre_lm) or (not etag and not lm)
-            if fresh:
-                final_etag, final_lm, final_clen = etag, lm, clen
-                print(f'    asset ready ({clen} bytes) after {int(time.time()-start)}s')
-                break
-        elif st == -1:
-            pass  # network hiccup, retry next round
-        if rounds % GH_CHECK_EVERY == 0:
-            s = gh_run_status()
-            if s and s[0] == 'completed' and s[1] == 'failure':
+            asset_ok = (not had_before) or (etag and pre_etag and etag != pre_etag) or \
+                       (lm and pre_lm and lm != pre_lm)
+        # CI status gate: latest run must be completed+success
+        run_ok = False
+        s = gh_run_status()
+        if s and s[0] == 'completed':
+            if s[1] == 'failure':
                 sys.exit('[FATAL] CI build FAILED, check: '
                          f'https://github.com/{REPO}/actions')
+            run_ok = (s[1] == 'success')
+        if asset_ok and run_ok:
+            final_etag, final_lm, final_clen = etag, lm, clen
+            print(f'    asset ready ({clen} bytes) after {int(time.time()-start)}s')
+            break
+        elif st == -1:
+            pass  # network hiccup, retry next round
     else:
         sys.exit(f'[FATAL] timeout {POLL_TIMEOUT}s waiting for new asset')
 
