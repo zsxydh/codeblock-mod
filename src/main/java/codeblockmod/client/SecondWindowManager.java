@@ -131,6 +131,10 @@ public class SecondWindowManager {
         boolean pboBroken = false;       // PBO 路径不可用（attach 失败/异常）→ 永久回退同步截图
         boolean pboModeLogged = false;   // 模式日志只打一次
 
+        // ===== 诊断统计（黑屏排查用，每 5 秒打一行）=====
+        long pboStatIssue = 0, pboStatConsume = 0, pboStatUpload = 0, pboStatFenceWait = 0, pboStatMapNull = 0;
+        long pboStatLastLog = 0;
+
         // ===== V3.29 阶段二：share context 零拷贝（-Dcodeblock.mirrorshare=true）=====
         boolean createdShared = false;   // 本窗口是否以共享上下文创建
         int shareTex = 0;                // 镜像纹理（窗口 context 对象，GPU blit 目标）
@@ -2195,6 +2199,8 @@ public class SecondWindowManager {
             try {
                 int st = GL32.glClientWaitSync(pboFence, 0, 0L);
                 if (st != GL32.GL_ALREADY_SIGNALED && st != GL32.GL_CONDITION_SATISFIED) {
+                    pboStatFenceWait++;
+                    maybeLogPboStats();
                     return;   // 未完成 → 留待下帧钩子
                 }
                 GL32.glDeleteSync(pboFence);
@@ -2214,6 +2220,9 @@ public class SecondWindowManager {
                         pboStageW = pboAllocW;
                         pboStageH = pboAllocH;
                         pboStageReady = true;
+                        pboStatConsume++;
+                    } else {
+                        pboStatMapNull++;
                     }
                     GL15.glUnmapBuffer(GL21.GL_PIXEL_PACK_BUFFER);
                     GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
@@ -2285,6 +2294,8 @@ public class SecondWindowManager {
                 pboFence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
                 pboPending = true;
                 pboWriteIdx ^= 1;
+                pboStatIssue++;
+                maybeLogPboStats();
                 return true;
             } catch (Throwable t) {
                 pboBroken = true;
@@ -2294,9 +2305,21 @@ public class SecondWindowManager {
             }
         }
 
+        /** 黑屏排查：每 5 秒打一行 PBO 统计（issue=发起帧数 consume=map成功帧数 upload=上传帧数 fenceWait=fence未完成次数 mapNull=map失败次数）。 */
+        private void maybeLogPboStats() {
+            long now = System.currentTimeMillis();
+            if (now - pboStatLastLog < 5000) return;
+            pboStatLastLog = now;
+            System.out.println("[CodeBlockMod] PBO诊断 " + id + " issue=" + pboStatIssue
+                    + " consume=" + pboStatConsume + " upload=" + pboStatUpload
+                    + " fenceWait=" + pboStatFenceWait + " mapNull=" + pboStatMapNull
+                    + " pending=" + pboPending + " stageReady=" + pboStageReady);
+        }
+
         /** 上传 RGBA 整帧（行 0=画面底部）到镜像纹理（窗口 context；尺寸变化自动重建）。 */
         private void uploadImageTexture(ByteBuffer rgba, int w, int h) {
             if (rgba == null || w <= 0 || h <= 0) return;
+            pboStatUpload++;
             rgba.position(0);
             rgba.limit(w * h * 4);
             if (imgTex == 0 || w != imgTexW || h != imgTexH) {
