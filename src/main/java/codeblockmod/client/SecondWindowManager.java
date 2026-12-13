@@ -816,10 +816,8 @@ public class SecondWindowManager {
                 // 兜底：创建后显式设置焦点属性（对已存在的窗口同样生效）
                 if (!focusable) {
                     GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_FOCUS_ON_SHOW, GLFW.GLFW_FALSE);
-                    // 后台窗口（focusable=false）点击也不抢焦点：点小窗不把 MC 主窗口挤到后台、
-                    // 不触发自动暂停（"后台"语义补全——此前点击照样抢焦点导致"换位+失焦暂停"）
-                    noActivate = true;
                     // 注：GLFW_FOCUSED 是只读属性不能 set（原 set 是 65539 GLFW 错误来源，已移除）
+                    // noActivate 不自动设——用户需要点击窗口聚焦操作（触屏场景）
                 }
 
                 // 挂回调（注意：回调在主线程 poll 时执行，此时 current context 是主窗口——
@@ -3272,7 +3270,14 @@ public class SecondWindowManager {
             // 若用户通过 × 关闭（destroy() 已被 close callback 调过），从 map 移除
             if (!cw.created) windows.remove(cw.id);
         }
+        // 排查诊断：每 20 tick（约 1 秒）检查一次前台窗口变化（"换位/失焦"问题定位）
+        if ((++focusProbeTick & 63) == 0) {
+            codeblockmod.client.WindowInfoProbe.checkForegroundChange();
+        }
     }
+
+    /** 焦点监测节流计数。 */
+    private static int focusProbeTick = 0;
 
     /** 帧级管理（渲染帧驱动，60+fps）：补间 → 移动/缩放 → 显隐/透明度/层级。
      *  与 20Hz 的 tickAll 分离，保证编排动画不是 20fps 台阶。 */

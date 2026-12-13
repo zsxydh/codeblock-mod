@@ -131,6 +131,27 @@ public final class WindowInfoProbe {
                 + ",\"text\":" + LocalServer.jsonStringLit(text) + "}";
     }
 
+    // ===== 排查诊断：前台窗口变化监测（换位/失焦问题定位用）=====
+    private static long monitorLastHwnd = 0;
+
+    /** 前台窗口变化时打一行日志（由主线程 tick 周期调用；首次不打印避免启动噪声）。 */
+    public static void checkForegroundChange() {
+        if (!isWindows() || nativeBroken) return;
+        try {
+            long fg = getForegroundWindow();
+            if (fg != 0L && fg != monitorLastHwnd) {
+                boolean first = (monitorLastHwnd == 0L);
+                monitorLastHwnd = fg;
+                if (!first) {
+                    System.out.println("[CodeBlockMod] 焦点变化 -> hwnd=0x" + String.format("%08X", fg)
+                            + " 标题=[" + windowTitle(fg) + "] 类=[" + className(fg) + "] pid=" + pidOfWindow(fg)
+                            + (fg == editorHwnd ? " (编辑器浏览器)" : ""));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     // ===== 采集循环（独立守护线程）=====
 
     private static void watchLoop(int sid) {
