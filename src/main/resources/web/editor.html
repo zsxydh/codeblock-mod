@@ -1615,6 +1615,20 @@ Blockly.Extensions.register("cb_region_deg_visibility", function () {
   if (rotField) rotField.onChange = function () { syncVisibility(); };
 });
 
+// 窗口效果积木：仅「缩放 / 旋转 手动角度」时显示数值输入框
+Blockly.Extensions.register("cb_effect_val_visibility", function () {
+  var self = this;
+  var valField = self.getInput("VAL");
+  function syncVisibility() {
+    var eff = self.getFieldValue("EFFECT") || "SCALE";
+    var needVal = eff === "SCALE" || eff === "ROT_MANUAL";
+    if (valField && valField.setVisible) valField.setVisible(needVal);
+  }
+  syncVisibility();
+  var effField = self.getField("EFFECT");
+  if (effField) effField.onChange = function () { syncVisibility(); };
+});
+
 // 任务栏分组积木：右键专属菜单（从文件选择图标 / 清空图标）
 Blockly.Extensions.register("cb_taskbar_icon_menu", function () {
   var self = this;
@@ -2990,6 +3004,22 @@ Blockly.common.defineBlocksWithJsonArray([
     "previousStatement": null, "nextStatement": null, "colour": 330,
     "tooltip": "设置『复刻屏幕区域』窗口的显示效果：旋转（预设 0/90/180/270 度，或选手动角度填任意度数，顺时针）+ 镜像（左右翻转/上下翻转）。任意角度为顶点旋转实现，零渲染开销；旋转后越界自动等比缩小适配窗口；两者可叠加。",
     "extensions": ["cb_region_deg_visibility"]
+  },
+  {
+    "type": "cb_window_effect",
+    "message0": "窗口效果 编号%1 效果%2 数值%3",
+    "args0": [
+      { "type": "input_value", "name": "ID", "check": null },
+      { "type": "field_dropdown", "name": "EFFECT", "options": [
+        ["缩放 %", "SCALE"], ["旋转 90°", "ROT90"], ["旋转 180°", "ROT180"], ["旋转 270°", "ROT270"],
+        ["旋转 手动角度", "ROT_MANUAL"], ["镜像 左右", "MIRROR_H"], ["镜像 上下", "MIRROR_V"],
+        ["镜像 关", "MIRROR_OFF"], ["重置效果", "RESET"]
+      ] },
+      { "type": "input_value", "name": "VAL", "check": "Number" }
+    ],
+    "previousStatement": null, "nextStatement": null, "colour": 330,
+    "tooltip": "统一设置小窗口显示效果：缩放（百分比，100=不变，110=放大10%，90=缩小10%，持续调用渐变缩放）／旋转（90/180/270 预设，或手动角度任意度数，顺时针，越界自动等比缩小）／镜像（左右、上下翻转或关闭）／重置（清除全部效果）。注：选镜像或旋转预设时数值框无效自动隐藏；镜像与旋转互相重置（每次调用设单一效果维度），需叠加用「区域效果」积木。",
+    "extensions": ["cb_effect_val_visibility"]
   },
   {
     "type": "cb_custom_screen_mirror",
@@ -4485,13 +4515,31 @@ javaGenerator.forBlock = {
     var interval = javaGenerator.valueToCode(block, "INTERVAL", JAVA_ORDER.ATOMIC) || "10";
     return "ctx.setWindowRegion(" + id + ", (int)(" + x + "), (int)(" + y + "), (int)(" + w + "), (int)(" + h + "), (int)(" + interval + "));\n";
   },
-  "cb_region_effect": function (block) {    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
-    var rot = block.getFieldValue("ROT") || "0";
+  "cb_region_effect": function (block) {    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";    var rot = block.getFieldValue("ROT") || "0";
     var mirror = block.getFieldValue("MIRROR") || "0";
     if (rot === "MANUAL") {
       var deg = javaGenerator.valueToCode(block, "DEG", JAVA_ORDER.ATOMIC) || "0";
       return "ctx.setWindowRegionEffectDeg(" + id + ", (float)(" + deg + "), (int)(" + mirror + "));\n";
     }
+    return "ctx.setWindowRegionEffect(" + id + ", (int)(" + rot + "), (int)(" + mirror + "));\n";
+  },
+  "cb_window_effect": function (block) {
+    var id = "String.valueOf(" + (javaGenerator.valueToCode(block, "ID", JAVA_ORDER.ATOMIC) || '""') + ")";
+    var eff = block.getFieldValue("EFFECT") || "SCALE";
+    if (eff === "SCALE") {
+      var pct = javaGenerator.valueToCode(block, "VAL", JAVA_ORDER.ATOMIC) || "100";
+      return "ctx.scaleSecondWindow(" + id + ", (int)(" + pct + "));\n";
+    }
+    if (eff === "ROT_MANUAL") {
+      var deg = javaGenerator.valueToCode(block, "VAL", JAVA_ORDER.ATOMIC) || "0";
+      return "ctx.setWindowRegionEffectDeg(" + id + ", (float)(" + deg + "), (int)(0));\n";
+    }
+    var rot = 0, mirror = 0;
+    if (eff === "ROT90") rot = 1;
+    else if (eff === "ROT180") rot = 2;
+    else if (eff === "ROT270") rot = 3;
+    else if (eff === "MIRROR_H") mirror = 1;
+    else if (eff === "MIRROR_V") mirror = 2;
     return "ctx.setWindowRegionEffect(" + id + ", (int)(" + rot + "), (int)(" + mirror + "));\n";
   },
   "cb_custom_screen_mirror": function (block) {
@@ -5018,6 +5066,7 @@ var toolbox = {
       { "kind": "block", "type": "cb_move_configurable_window" },
       { "kind": "block", "type": "cb_move_configurable_window_by" },
       { "kind": "block", "type": "cb_scale_configurable_window" },
+      { "kind": "block", "type": "cb_window_effect" },
       { "kind": "block", "type": "cb_suppress_render" },
       { "kind": "block", "type": "cb_region_mirror" },
       { "kind": "block", "type": "cb_region_effect" },

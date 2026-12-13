@@ -1,1 +1,6 @@
-工具：deploy.py push 失败自动走 SOCKS5 代理 127.0.0.1:40000
+功能：新增「窗口效果」统一积木
+
+- 一个积木下拉选择效果：缩放%/旋转90°/180°/270°/手动角度/镜像左右/上下/关/重置
+- 数值输入框按效果自动显隐（缩放和手动角度才显示）
+- 生成代码分发到 ctx.scaleSecondWindow / setWindowRegionEffect / setWindowRegionEffectDeg
+- 旧积木保留兼容，工具箱 [Win] 小窗口配置分类（缩放积木旁边）
