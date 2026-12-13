@@ -74,7 +74,9 @@ public class SecondWindowManager {
         public boolean fullscreenCap; // 允许 Alt+Enter 全屏
         public boolean resizable;    // 允许拖拽改变尺寸
         public boolean focusable;    // 创建后是否抢焦点（false=后台创建，MC 不掉焦点）
-        public volatile boolean alwaysOnTop = false; // 置顶（GLFW_FLOATING），防止被主窗口盖住
+        public volatile boolean alwaysOnTop = true; // 置顶（GLFW_FLOATING），防止被主窗口盖住；
+        // 默认 true：分屏镜像小窗与 MC 主窗口同 z 层会周期性互抢前台（"窗口搏斗"实测），
+        // 置顶让两者分属不同 z 层彻底终止互抢；setAlwaysOnTop(id,false) 积木可关。
         public volatile boolean noActivate = false;  // 点击不抢焦点（Windows WS_EX_NOACTIVATE）
         public float r, g, b, a;     // 清屏背景色
         public boolean created = false;
