@@ -119,8 +119,12 @@ def main():
         first_line = msg.splitlines()[0]
         print(f'[2/5] committed: {first_line}')
 
-    # 3. push
-    r = run(['git', 'push', 'github', 'master:main'], timeout=120)
+    # 3. push (direct first; on failure fallback to SOCKS5 proxy 127.0.0.1:40000)
+    r = run(['git', 'push', 'github', 'master:main'], timeout=60)
+    if r.returncode != 0:
+        print('    direct push failed, retrying via socks5://127.0.0.1:40000 ...')
+        r = run(['git', '-c', 'http.proxy=socks5://127.0.0.1:40000',
+                 'push', 'github', 'master:main'], timeout=180)
     if r.returncode != 0:
         sys.exit(f'[FATAL] git push failed:\n{r.stderr.strip()}')
     print('[3/5] pushed to main, CI building...')

@@ -1,1 +1,1 @@
-retry push
+工具：deploy.py push 失败自动走 SOCKS5 代理 127.0.0.1:40000
