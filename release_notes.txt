@@ -1,3 +1,5 @@
-工具：deploy.py 轮询 HEAD 走代理兜底
+修复：CI 砍掉 build 目录缓存（增量缓存吞掉新代码）
 
-github.com 直连不通时（今天下午的情况）HEAD 自动降级走 gh.idayer/gh-proxy 代理源，轮询不再 15 分钟超时；CI status 门禁为主判定就绪
+实锤现象：连续两轮 run 的 artifact 都不含新源码的诊断字段（fenceWait），增量缓存恢复的 build 目录让 gradle 跳过了本应重新编译的源文件
+
+处理：删除 build 目录的 actions/cache，runner 每次全新构建（编译本身仅几秒，CI 大头在依赖解析，由 setup-java 的 gradle 缓存提速）
