@@ -1,6 +1,7 @@
-UI：端口组列表加滚动条
+修复：Blockly 编辑器 JS 加载失败
 
-- 面板高度自适应屏幕（最高 310，不超出屏幕）
-- 列表区固定视口，滚轮滚动，右侧滚动条滑块可视化
-- 显示当前范围（x-y/总数）
-- 新添加的组自动滚到可见区
+根因一：blockly.min.js 文件头有坏字节（'/'+换行 开头），JS 解析器把它当嵌套正则解析，整个库语法错误从未执行 → Blockly is not defined
+根因二：CI Windows runner 的 git autocrlf=true 会把 web 资源 LF 转 CRLF（blockly.min.js 膨胀 2609 字节），jar 内容与源不一致
+
+- 删除 blockly.min.js 开头坏字节，恢复标准 '// Do not edit' 开头
+- 新增 .gitattributes：js/html/css/json 声明 eol=lf，CI checkout 不再转换

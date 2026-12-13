@@ -1,0 +1,7 @@
+# CI Windows runner 的 git 默认 autocrlf=true 会把文本文件 LF 转 CRLF，
+# 污染 web 资源（editor.html/blockly.min.js 进 jar 后与源不一致）。
+# 显式声明这些资源保持 LF，checkout 时不再转换。
+*.js text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.json text eol=lf
