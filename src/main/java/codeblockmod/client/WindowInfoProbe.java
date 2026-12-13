@@ -134,7 +134,8 @@ public final class WindowInfoProbe {
     // ===== 排查诊断：前台窗口变化监测（换位/失焦问题定位用）=====
     private static long monitorLastHwnd = 0;
 
-    /** 前台窗口变化时打一行日志（由主线程 tick 周期调用；首次不打印避免启动噪声）。 */
+    /** 前台窗口变化时打一行日志（由主线程 tick 周期调用；首次不打印避免启动噪声）。
+     *  变化瞬间同时记录鼠标左键状态（GetAsyncKeyState）——区分真实/幽灵触摸点击（有按键）与系统级激活（无按键）。 */
     public static void checkForegroundChange() {
         if (!isWindows() || nativeBroken) return;
         try {
@@ -143,12 +144,27 @@ public final class WindowInfoProbe {
                 boolean first = (monitorLastHwnd == 0L);
                 monitorLastHwnd = fg;
                 if (!first) {
+                    boolean lbtn = isKeyDown(0x01);   // VK_LBUTTON
+                    boolean touch = isKeyDown(0x02);  // VK_RBUTTON（触屏长按合成右键也常见）
                     System.out.println("[CodeBlockMod] 焦点变化 -> hwnd=0x" + String.format("%08X", fg)
                             + " 标题=[" + windowTitle(fg) + "] 类=[" + className(fg) + "] pid=" + pidOfWindow(fg)
+                            + (lbtn ? " [鼠标左键按下]" : "") + (touch ? " [右键按下]" : "")
+                            + (!lbtn && !touch ? " [无按键]" : "")
                             + (fg == editorHwnd ? " (编辑器浏览器)" : ""));
                 }
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** GetAsyncKeyState：高位=按下。 */
+    private static boolean isKeyDown(int vk) {
+        if (!ready()) return false;
+        try {
+            Object r = Win.getAsyncKeyState.invoke(vk);
+            return (((Number) r).intValue() & 0x8000) != 0;
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -366,6 +382,7 @@ public final class WindowInfoProbe {
         static MethodHandle openProcess;
         static MethodHandle queryFullProcessImageNameW;
         static MethodHandle closeHandle;
+        static MethodHandle getAsyncKeyState;
 
         static synchronized boolean init() {
             if (linker != null) return true;
@@ -402,6 +419,8 @@ public final class WindowInfoProbe {
                                 ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
                 closeHandle = l.downcallHandle(k32.find("CloseHandle").orElseThrow(),
                         FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG));
+                getAsyncKeyState = l.downcallHandle(u32.find("GetAsyncKeyState").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.JAVA_INT));
                 linker = l;
                 arena = a;
                 user32 = u32;
