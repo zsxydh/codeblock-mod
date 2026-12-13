@@ -816,7 +816,10 @@ public class SecondWindowManager {
                 // 兜底：创建后显式设置焦点属性（对已存在的窗口同样生效）
                 if (!focusable) {
                     GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_FOCUS_ON_SHOW, GLFW.GLFW_FALSE);
-                    GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_FOCUSED, GLFW.GLFW_FALSE);
+                    // 后台窗口（focusable=false）点击也不抢焦点：点小窗不把 MC 主窗口挤到后台、
+                    // 不触发自动暂停（"后台"语义补全——此前点击照样抢焦点导致"换位+失焦暂停"）
+                    noActivate = true;
+                    // 注：GLFW_FOCUSED 是只读属性不能 set（原 set 是 65539 GLFW 错误来源，已移除）
                 }
 
                 // 挂回调（注意：回调在主线程 poll 时执行，此时 current context 是主窗口——

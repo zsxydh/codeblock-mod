@@ -1,4 +1,8 @@
-修复：world/screen 窗口旋转镜像生效 + 主题默认跟随系统
+修复：后台窗口点击抢焦点导致换位与失焦暂停
 
-1. 旋转/镜像效果此前只对 region 源生效（drawRegionQuad），world/screen 走 drawFullscreenQuad 不应用效果——现 world/screen 设了效果也走效果管线（整图区域，复用旋转/镜像/letterbox）
-2. 编辑器 cb-mode 未存时不再回暗色默认，改为 matchMedia(prefers-color-scheme) 跟随系统；系统查不到才按主题风格兜底
+现象：小窗口'换位+晃+焦点丢失暂停'——窗口实际只创建 1 次零销毁（日志实锤），感知的晃动=点击小窗抢焦点→小窗前置（换位感）→MC 主窗口失焦→原版自动暂停→画面停顿闪烁
+
+根因：focusable=false 只管创建时不抢焦点，点击时照样抢（WS_EX_NOACTIVATE 未开）
+
+修复：focusable=false 的窗口创建时自动 noActivate=true——点击不抢焦点，后台语义完整
+顺手：移除对只读属性 GLFW_FOCUSED 的 set（消除每次创建窗口的 65539 GLFW Invalid window attribute 错误日志）
