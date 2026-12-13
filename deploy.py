@@ -64,6 +64,18 @@ def head(url):
         return -1, '', '', ''
 
 
+def head_smart(url):
+    """Direct github.com first; if network unreachable (-1), retry via proxies
+    (gh.idayer/gh-proxy). CI status gate is the authoritative 'ready' signal."""
+    st, etag, lm, clen = head(url)
+    if st == -1 and 'github.com/' in url:
+        for prefix in PROXIES:
+            st, etag, lm, clen = head(prefix + url)
+            if st != -1:
+                return st, etag, lm, clen
+    return st, etag, lm, clen
+
+
 def gh_run_status():
     r = run([GH, 'run', 'list', '--repo', REPO, '--limit', '1',
              '--json', 'status,conclusion'], cwd=PROJ, timeout=30)
@@ -129,11 +141,11 @@ def main():
         sys.exit(f'[FATAL] git push failed:\n{r.stderr.strip()}')
     print('[3/5] pushed to main, CI building...')
 
-    # 4. poll direct URL for new asset
+    # 4. poll for new asset
     #    ready = CI run completed successfully AND (etag changed OR newly appeared)
-    #    (a bare 404->200 flip is NOT enough: asset 302 cache can serve the OLD
-    #    blob during the gap right after push while CI is still building)
-    pre_st, pre_etag, pre_lm, _ = head(direct_url)
+    #    NOTE: when github.com is unreachable, HEAD falls back to proxies and the
+    #    CI success gate alone is authoritative (CDN freshness is re-verified at download)
+    pre_st, pre_etag, pre_lm, _ = head_smart(direct_url)
     had_before = pre_st == 200
     print(f'[4/5] polling {direct_url} (existed before push: {had_before})')
     start = time.time()
@@ -142,13 +154,15 @@ def main():
     while time.time() - start < POLL_TIMEOUT:
         time.sleep(POLL_INTERVAL)
         rounds += 1
-        st, etag, lm, clen = head(direct_url)
+        st, etag, lm, clen = head_smart(direct_url)
         asset_ok = False
         if st == 404:
             pass  # build not finished yet
         elif st == 200:
             asset_ok = (not had_before) or (etag and pre_etag and etag != pre_etag) or \
                        (lm and pre_lm and lm != pre_lm)
+        elif st == -1:
+            pass  # network hiccup, retry next round
         # CI status gate: latest run must be completed+success
         run_ok = False
         s = gh_run_status()
