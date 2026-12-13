@@ -1878,7 +1878,15 @@ public class SecondWindowManager {
                     }
                     if (imgTex != 0) {
                         // V3.34：region 用 UV 子矩形裁剪+效果绘制；screen/world 铺满
+                        // V3.44：world/screen 设了旋转/镜像效果时也走效果管线（整图区域）
                         if (src.equals("region")) drawRegionQuad(imgTex);
+                        else if (effectRotationDeg != 0f || effectMirror != 0) {
+                            int ox = regionX, oy = regionY, ow = regionW, oh = regionH;
+                            regionX = 0; regionY = 0; regionW = imgTexW; regionH = imgTexH;
+                            try { drawRegionQuad(imgTex); } finally {
+                                regionX = ox; regionY = oy; regionW = ow; regionH = oh;
+                            }
+                        }
                         else drawFullscreenQuad(imgTex);
                         // AWA：world 源叠加反色十字准星（3D 画面带准星）
                         if (src.equals("world") && crosshairOverlay) drawCrosshairOverlay();

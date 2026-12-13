@@ -1,5 +1,4 @@
-诊断终版：alpha 采样+非黑像素比例+主RT纹理id
+修复：world/screen 窗口旋转镜像生效 + 主题默认跟随系统
 
-- 采样加 alpha 通道（透明纹理会被当成黑显示）
-- 64 采样点统计非黑比例（0/64=全黑确认）
-- PBO 模式日志加 gbufTex 纹理 id 与 mainRT 类名（验证反射拿的纹理对不对）
+1. 旋转/镜像效果此前只对 region 源生效（drawRegionQuad），world/screen 走 drawFullscreenQuad 不应用效果——现 world/screen 设了效果也走效果管线（整图区域，复用旋转/镜像/letterbox）
+2. 编辑器 cb-mode 未存时不再回暗色默认，改为 matchMedia(prefers-color-scheme) 跟随系统；系统查不到才按主题风格兜底

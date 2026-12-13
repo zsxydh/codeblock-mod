@@ -29,7 +29,17 @@
       mode = localStorage.getItem("cb-mode") || "";
     } catch (e) {}
     if (["glass", "win10", "win7", "skeuo"].indexOf(t) < 0) t = "glass";
-    if (mode !== "light" && mode !== "dark") mode = (t === "win10" || t === "win7") ? "light" : "dark";
+    // 未存过模式时跟随系统设置（prefers-color-scheme）；系统查不到再按主题风格兜底
+    if (mode !== "light" && mode !== "dark") {
+      var sysKnown = false;
+      try {
+        if (window.matchMedia) {
+          mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          sysKnown = true;
+        }
+      } catch (e) {}
+      if (!sysKnown) mode = (t === "win10" || t === "win7") ? "light" : "dark";
+    }
     document.documentElement.setAttribute("data-theme", t);
     document.documentElement.setAttribute("data-mode", mode);
     var tw = 0;
