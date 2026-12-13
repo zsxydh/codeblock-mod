@@ -1,5 +1,4 @@
-修复：CI 砍掉 build 目录缓存（增量缓存吞掉新代码）
+诊断升级：PBO 黑屏排查加像素采样与绘制计数
 
-实锤现象：连续两轮 run 的 artifact 都不含新源码的诊断字段（fenceWait），增量缓存恢复的 build 目录让 gradle 跳过了本应重新编译的源文件
-
-处理：删除 build 目录的 actions/cache，runner 每次全新构建（编译本身仅几秒，CI 大头在依赖解析，由 setup-java 的 gradle 缓存提速）
+- 每 5 秒统计加 draw=绘制帧数与 imgTex 纹理 id
+- 采样 5 个像素（四角+中心）RGB 值：全黑=主 RT 读回内容黑（Iris 环境），有彩色=数据正常但绘制丢（着色器）

@@ -132,7 +132,7 @@ public class SecondWindowManager {
         boolean pboModeLogged = false;   // 模式日志只打一次
 
         // ===== 诊断统计（黑屏排查用，每 5 秒打一行）=====
-        long pboStatIssue = 0, pboStatConsume = 0, pboStatUpload = 0, pboStatFenceWait = 0, pboStatMapNull = 0;
+        long pboStatIssue = 0, pboStatConsume = 0, pboStatUpload = 0, pboStatFenceWait = 0, pboStatMapNull = 0, pboStatDraw = 0;
         long pboStatLastLog = 0;
 
         // ===== V3.29 阶段二：share context 零拷贝（-Dcodeblock.mirrorshare=true）=====
@@ -1449,6 +1449,7 @@ public class SecondWindowManager {
 
         /** 带整体透明度与纹理旋转（弧度）的四边形绘制。 */
         private void drawQuad(int texId, float halfW, float halfH, float alpha, float rotRad) {
+            pboStatDraw++;
             if (texId == 0) return;
             ensureQuadPipeline();
             if (textShader == 0 || textVao == 0) return;
@@ -2305,15 +2306,32 @@ public class SecondWindowManager {
             }
         }
 
-        /** 黑屏排查：每 5 秒打一行 PBO 统计（issue=发起帧数 consume=map成功帧数 upload=上传帧数 fenceWait=fence未完成次数 mapNull=map失败次数）。 */
+        /** 黑屏排查：每 5 秒打一行 PBO 统计（issue=发起帧数 consume=map成功帧数 upload=上传帧数 draw=绘制帧数 fenceWait=fence未完成次数 mapNull=map失败次数）+ 5 像素采样。 */
         private void maybeLogPboStats() {
             long now = System.currentTimeMillis();
             if (now - pboStatLastLog < 5000) return;
             pboStatLastLog = now;
+            String sample = "";
+            if (pboStageReady && pboStage != null && pboStageW > 0 && pboStageH > 0) {
+                try {
+                    int w = pboStageW, h = pboStageH;
+                    int[][] pts = {{0, 0}, {w - 1, 0}, {0, h - 1}, {w - 1, h - 1}, {w / 2, h / 2}};
+                    StringBuilder sb = new StringBuilder(" px=");
+                    for (int[] p : pts) {
+                        int idx = (p[1] * w + p[0]) * 4;
+                        if (idx + 3 < pboStage.limit()) {
+                            sb.append(String.format("(%d,%d,%d) ", pboStage.get(idx), pboStage.get(idx + 1), pboStage.get(idx + 2)));
+                        }
+                    }
+                    sample = sb.toString();
+                } catch (Throwable ignored) {
+                }
+            }
             System.out.println("[CodeBlockMod] PBO诊断 " + id + " issue=" + pboStatIssue
                     + " consume=" + pboStatConsume + " upload=" + pboStatUpload
+                    + " draw=" + pboStatDraw
                     + " fenceWait=" + pboStatFenceWait + " mapNull=" + pboStatMapNull
-                    + " pending=" + pboPending + " stageReady=" + pboStageReady);
+                    + " imgTex=" + imgTex + sample);
         }
 
         /** 上传 RGBA 整帧（行 0=画面底部）到镜像纹理（窗口 context；尺寸变化自动重建）。 */
