@@ -42,7 +42,8 @@ import java.util.concurrent.TimeUnit;
  * 规则：
  * - 只认焦点切换（GetForegroundWindow 值变化），同一窗口停留不重复采集；
  * - 本进程（Minecraft 主窗口 + 本模组派生的所有小窗口）自过滤，不采集；
- * - 采集完成约 2 秒后自动最小化：承载编辑器页面的浏览器窗口（整窗）+ Minecraft 客户端主窗口；
+ * - 采集流程（用户指定）：点按钮 → 控制台提示 2 秒 → 自动最小化编辑器浏览器 + MC 主窗口
+ *   （让用户能点击目标窗口）→ 捕获到目标后自动恢复编辑器浏览器并显示信息；
  *   本模组派生的镜像小窗口与其他应用一律不动；只有一个总开关；
  * - 轮询在独立守护线程，原生调用走 FFM（user32/kernel32），不阻塞渲染线程。
  *
@@ -54,6 +55,7 @@ public final class WindowInfoProbe {
     }
 
     private static final int SW_MINIMIZE = 6;
+    private static final int SW_RESTORE = 9;
     private static final String DEFAULT_CONFIG =
             "# 窗口信息采集：采集完成后自动最小化（每次点按钮重新读取，无需重启）\n"
           + "# 最小化范围固定为：承载编辑器页面的浏览器窗口 + Minecraft 客户端主窗口\n"
@@ -98,6 +100,8 @@ public final class WindowInfoProbe {
             watcher = new Thread(() -> watchLoop(sid), "codeblock-window-info");
             watcher.setDaemon(true);
             watcher.start();
+            // 点击后 2 秒最小化（控制台先显示提示），让用户能点击目标窗口
+            scheduleMinimize(sid);
         } catch (Throwable t) {
             state = "unsupported";
             text = "窗口信息采集初始化失败: " + t;
@@ -146,7 +150,8 @@ public final class WindowInfoProbe {
                         state = "captured";
                         running = false;
                         System.out.println("[CodeBlockMod] 窗口信息采集完成:\n" + info);
-                        scheduleMinimize(sid);
+                        // 捕获完成：恢复编辑器浏览器窗口（自动回来显示信息）
+                        scheduleRestore(sid);
                         return;
                     }
                     // 本进程窗口（MC 主窗口 / 派生小窗口 / 内嵌浏览器）→ 自过滤，继续等
@@ -171,10 +176,10 @@ public final class WindowInfoProbe {
     }
 
     /**
-     * 采集完成后延迟最小化两个窗口：
+     * 点击开始后延迟 2 秒最小化两个窗口：
      * 1) 承载编辑器页面的浏览器窗口（整个顶层窗口，连同它的其它标签页）；
      * 2) Minecraft 客户端主窗口。
-     * 本模组派生的镜像小窗口、被采集的目标窗口、其他应用都不动。
+     * 让用户能点击目标窗口；本模组派生的镜像小窗口、目标窗口、其他应用都不动。
      */
     private static void scheduleMinimize(final int sid) {
         if (!autoMinimize) return;
@@ -202,6 +207,34 @@ public final class WindowInfoProbe {
                 }
                 showMinimize(mcMainHwnd);
             }, MINIMIZE_DELAY_MS, TimeUnit.MILLISECONDS);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 捕获完成后恢复编辑器浏览器窗口（自动回来，信息已在控制台显示）。 */
+    private static void scheduleRestore(final int sid) {
+        if (!autoMinimize) return;
+        final long editor = editorHwnd;
+        try {
+            ScheduledExecutorService sch = scheduler;
+            if (sch == null) {
+                sch = Executors.newSingleThreadScheduledExecutor(r -> {
+                    Thread t = new Thread(r, "codeblock-window-info-min");
+                    t.setDaemon(true);
+                    return t;
+                });
+                scheduler = sch;
+            }
+            sch.schedule(() -> {
+                if (session != sid) return; // 会话已重启/取消
+                final int firePid = pidOfWindow(editor);
+                final boolean editorValid = editor != 0L && editorPid > 0
+                        && firePid == editorPid && firePid != myPid()
+                        && !isShellWindow(editor) && isTopLevelWindow(editor);
+                if (editorValid) {
+                    showRestore(editor);
+                }
+            }, 400, TimeUnit.MILLISECONDS);
         } catch (Throwable ignored) {
         }
     }
@@ -467,6 +500,14 @@ public final class WindowInfoProbe {
         if (!ready() || hwnd == 0L) return;
         try {
             Win.showWindow.invoke(hwnd, SW_MINIMIZE);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void showRestore(long hwnd) {
+        if (!ready() || hwnd == 0L) return;
+        try {
+            Win.showWindow.invoke(hwnd, SW_RESTORE);
         } catch (Throwable ignored) {
         }
     }
