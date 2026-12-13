@@ -2270,10 +2270,11 @@ public class SecondWindowManager {
                         GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER, (long) bytes, GL15.GL_STREAM_READ);
                     }
                     GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-                    if (!pboModeLogged) {
-                        pboModeLogged = true;
-                        System.out.println("[CodeBlockMod] screen 镜像 PBO 异步读回模式: " + id + " " + w + "x" + h);
-                    }
+                if (!pboModeLogged) {
+                    pboModeLogged = true;
+                    System.out.println("[CodeBlockMod] screen 镜像 PBO 异步读回模式: " + id + " " + w + "x" + h
+                            + " gbufTex=" + gbufTex + " mainRT=" + (mainRT != null ? mainRT.getClass().getSimpleName() : "null"));
+                }
                 }
                 // attach 主 RT 颜色纹理到只读 FBO（与官方 copyTextureToBuffer 同构）
                 GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, pboReadFbo);
@@ -2320,9 +2321,19 @@ public class SecondWindowManager {
                     for (int[] p : pts) {
                         int idx = (p[1] * w + p[0]) * 4;
                         if (idx + 3 < pboStage.limit()) {
-                            sb.append(String.format("(%d,%d,%d) ", pboStage.get(idx), pboStage.get(idx + 1), pboStage.get(idx + 2)));
+                            sb.append(String.format("(%d,%d,%d,a%d) ", pboStage.get(idx), pboStage.get(idx + 1), pboStage.get(idx + 2), pboStage.get(idx + 3)));
                         }
                     }
+                    // 全帧统计：非黑像素比例（快速扫 64 个样本点）
+                    int nonBlack = 0, samples = 0;
+                    for (int i = 0; i < 64; i++) {
+                        int idx = (int)((pboStage.limit() / 64L) * i / 4) * 4;
+                        if (idx + 2 < pboStage.limit()) {
+                            samples++;
+                            if ((pboStage.get(idx) | pboStage.get(idx + 1) | pboStage.get(idx + 2)) != 0) nonBlack++;
+                        }
+                    }
+                    sb.append(" nonBlack=").append(nonBlack).append('/').append(samples);
                     sample = sb.toString();
                 } catch (Throwable ignored) {
                 }
