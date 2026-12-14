@@ -133,6 +133,9 @@ public class SecondWindowManager {
         boolean pboBroken = false;       // PBO 路径不可用（attach 失败/异常）→ 永久回退同步截图
         boolean pboModeLogged = false;   // 模式日志只打一次
 
+        /** 已应用的 vsync 状态（-1=未初始化）。动态 VSync：有焦点 1，无焦点 0。 */
+        int appliedVSync = -1;
+
         // ===== 诊断统计（黑屏排查用，每 5 秒打一行）=====
         long pboStatIssue = 0, pboStatConsume = 0, pboStatUpload = 0, pboStatFenceWait = 0, pboStatMapNull = 0, pboStatDraw = 0;
         long pboStatLastLog = 0;
@@ -977,6 +980,15 @@ public class SecondWindowManager {
             long prevCtx = GLFW.glfwGetCurrentContext();
             GLFW.glfwMakeContextCurrent(handle);
             try {
+                // 动态 VSync（防双窗 VSync 互锁掉帧）：有焦点开垂直同步，无焦点关——
+                // 两个窗口都开 vsync 时会互相等待同步信号，双双掉到一半帧率。
+                // 值级去重，只在焦点状态切换时调 glfwSwapInterval。
+                boolean focusedNow = GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_FOCUSED) != 0;
+                int wantVsync = focusedNow ? 1 : 0;
+                if (wantVsync != appliedVSync) {
+                    appliedVSync = wantVsync;
+                    GLFW.glfwSwapInterval(wantVsync);
+                }
                 // ⚠️ 每帧同步 viewport 到当前窗口尺寸：viewport 是 context 状态，resize 回调无法设到本 context
                 //（回调时 current 是主窗口），不同步会导致窗口拖大后内容卡在创建尺寸的 viewport 区域里，
                 // 字相对窗口反向缩放（窗口大字占比小）。纹理尺寸=width×height，viewport 同步保证 1:1 显示。
