@@ -8,10 +8,10 @@
     "zhangky"
   ],
   "contact": {
-    "homepage": "https://codeblock-mod.github.io"
+    "homepage": "https://jky.ccwu.cc/codeblock"
   },
-  "icon": "assets/codeblockmod/icon.png",
-  "license": "MIT",
+  "icon": "icon.png",
+  "license": "Unlicense",
   "environment": "*",
   "entrypoints": {
     "main": [

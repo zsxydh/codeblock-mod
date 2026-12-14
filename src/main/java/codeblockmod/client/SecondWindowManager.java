@@ -980,11 +980,12 @@ public class SecondWindowManager {
             long prevCtx = GLFW.glfwGetCurrentContext();
             GLFW.glfwMakeContextCurrent(handle);
             try {
-                // 动态 VSync（防双窗 VSync 互锁掉帧）：有焦点开垂直同步，无焦点关——
-                // 两个窗口都开 vsync 时会互相等待同步信号，双双掉到一半帧率。
-                // 值级去重，只在焦点状态切换时调 glfwSwapInterval。
+                // 动态 VSync（防双窗 VSync 互锁掉帧）：
+                // 前提——游戏设置里开了垂直同步；没开则小窗口也一律不开（跟随玩家设置）。
+                // 开了的情况下：小窗有焦点开 vsync（流畅），无焦点关（不与主窗口互锁等同步信号）。
+                // 值级去重，状态切换才调 glfwSwapInterval。
                 boolean focusedNow = GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_FOCUSED) != 0;
-                int wantVsync = focusedNow ? 1 : 0;
+                int wantVsync = (gameVsyncOn() && focusedNow) ? 1 : 0;
                 if (wantVsync != appliedVSync) {
                     appliedVSync = wantVsync;
                     GLFW.glfwSwapInterval(wantVsync);
@@ -3292,6 +3293,26 @@ public class SecondWindowManager {
 
     /** 焦点监测节流计数。 */
     private static int focusProbeTick = 0;
+
+    /** 反射缓存：Options.vsync() 方法。 */
+    private static java.lang.reflect.Method vsyncMethod;
+
+    /** 读取游戏设置里的垂直同步开关（反射兼容 OptionInstance<Boolean>/Boolean 两种形态；读不到按开保守处理）。 */
+    private static boolean gameVsyncOn() {
+        try {
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc == null || mc.options == null) return true;
+            if (vsyncMethod == null) {
+                vsyncMethod = mc.options.getClass().getMethod("vsync");
+            }
+            Object v = vsyncMethod.invoke(mc.options);
+            if (v instanceof Boolean b) return b;
+            Object val = v.getClass().getMethod("get").invoke(v);
+            return !Boolean.FALSE.equals(val) && !"false".equals(String.valueOf(val));
+        } catch (Throwable t) {
+            return true; // 读不到：保守按开（维持原行为）
+        }
+    }
 
     /** 帧级管理（渲染帧驱动，60+fps）：补间 → 移动/缩放 → 显隐/透明度/层级。
      *  与 20Hz 的 tickAll 分离，保证编排动画不是 20fps 台阶。 */
