@@ -58,3 +58,6 @@ hs_err_pid*.log
 replay_pid*.log
 *.hprof
 crash-reports/
+
+# agent temp dir
+.temp/
