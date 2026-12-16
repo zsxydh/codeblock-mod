@@ -30,7 +30,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: codeblock-mod
-          path: build/libs/codeblock-mod-0.1.1.jar
+          path: build/libs/codeblock-mod-0.1.2.jar
           retention-days: 7
 
   release:
@@ -52,10 +52,10 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "0.1.1"
-          name: "CodeBlock Mod 0.1.1"
+          tag_name: "0.1.2"
+          name: "CodeBlock Mod 0.1.2"
           body_path: release_notes.txt
-          files: release/codeblock-mod-0.1.1.jar
+          files: release/codeblock-mod-0.1.2.jar
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
